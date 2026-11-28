@@ -1229,6 +1229,7 @@ export default function PixelWorld({ game }: { game: GameApi }) {
         if (!pos) return
         const [px, py] = pos
         const S = PLOT_SIZE
+        const hasCrop = !!pl.cropId
         deco.push({
           y: py + S + 6,
           draw: () => {
@@ -1270,44 +1271,54 @@ export default function PixelWorld({ game }: { game: GameApi }) {
                 ctx.beginPath(); ctx.roundRect(cx2, cy2, 4, 9, 2); ctx.fill()
               }
             } else {
-              // 池塘：土塘边 + 水面 + 水纹 + 荷叶 + 下沿木栈道
-              const px0 = px + 2, py0 = py + 4, pw = S - 4, ph = S - 8
-              ctx.fillStyle = '#7A5A3E'
-              ctx.beginPath(); ctx.roundRect(px0 - 2, py0 - 2, pw + 4, ph + 4, 11); ctx.fill()
-              const pg = ctx.createLinearGradient(0, py0, 0, py0 + ph)
-              pg.addColorStop(0, '#BFDCE7')
-              pg.addColorStop(1, '#7FA9C4')
-              ctx.fillStyle = pg
-              ctx.beginPath(); ctx.roundRect(px0, py0, pw, ph, 9); ctx.fill()
-              ctx.strokeStyle = 'rgba(255,255,255,0.65)'
-              ctx.lineWidth = 1.6
-              ctx.beginPath(); ctx.roundRect(px0, py0, pw, ph, 9); ctx.stroke()
-              ctx.strokeStyle = 'rgba(255,255,255,0.5)'
-              ctx.lineWidth = 1.3
-              for (const ry of [py0 + ph * 0.36, py0 + ph * 0.62]) {
-                ctx.beginPath()
-                ctx.moveTo(px0 + 10, ry)
-                ctx.bezierCurveTo(px0 + pw * 0.36, ry - 4, px0 + pw * 0.62, ry + 4, px0 + pw - 10, ry)
-                ctx.stroke()
-              }
-              // 荷叶：三片小圆叶
-              for (const [lx, ly, r] of [[px0 + pw * 0.32, py0 + ph * 0.42, 5.5], [px0 + pw * 0.55, py0 + ph * 0.3, 4], [px0 + pw * 0.62, py0 + ph * 0.55, 5]] as [number, number, number][]) {
-                ctx.fillStyle = 'rgba(124,155,100,0.9)'
-                ctx.beginPath(); ctx.ellipse(lx, ly, r, r * 0.62, 0, 0, Math.PI * 2); ctx.fill()
-                ctx.strokeStyle = 'rgba(90,67,53,0.35)'
-                ctx.lineWidth = 0.8
-                ctx.beginPath(); ctx.moveTo(lx - r * 0.8, ly); ctx.lineTo(lx + r * 0.8, ly); ctx.stroke()
-              }
-              // 木栈道：压在水的下沿内侧
-              const dy = py0 + ph - 11, dh = 10
-              ctx.fillStyle = '#C79A5E'
-              ctx.strokeStyle = '#8A5B3A'
-              ctx.lineWidth = 1.5
-              ctx.beginPath(); ctx.roundRect(px0 + 5, dy, pw - 10, dh, 3); ctx.fill(); ctx.stroke()
-              ctx.strokeStyle = 'rgba(120,84,52,0.4)'
-              ctx.lineWidth = 1
-              for (let bx = px0 + 14; bx < px0 + pw - 10; bx += 12) {
-                ctx.beginPath(); ctx.moveTo(bx, dy + 2); ctx.lineTo(bx, dy + dh - 2); ctx.stroke()
+              if (hasCrop) {
+                // 有作物（如莲藕）：水面与作物由地块层先画好，这里只描一圈浅水边，避免盖住作物
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)'
+                ctx.lineWidth = 1.6
+                ctx.beginPath(); ctx.roundRect(px + 4, py + 6, S - 8, S - 12, 10); ctx.stroke()
+                ctx.strokeStyle = 'rgba(110,143,168,0.5)'
+                ctx.lineWidth = 1.2
+                ctx.beginPath(); ctx.roundRect(px + 5, py + 7, S - 10, S - 14, 9); ctx.stroke()
+              } else {
+                // 池塘：土塘边 + 水面 + 水纹 + 荷叶 + 下沿木栈道
+                const px0 = px + 2, py0 = py + 4, pw = S - 4, ph = S - 8
+                ctx.fillStyle = '#7A5A3E'
+                ctx.beginPath(); ctx.roundRect(px0 - 2, py0 - 2, pw + 4, ph + 4, 11); ctx.fill()
+                const pg = ctx.createLinearGradient(0, py0, 0, py0 + ph)
+                pg.addColorStop(0, '#BFDCE7')
+                pg.addColorStop(1, '#7FA9C4')
+                ctx.fillStyle = pg
+                ctx.beginPath(); ctx.roundRect(px0, py0, pw, ph, 9); ctx.fill()
+                ctx.strokeStyle = 'rgba(255,255,255,0.65)'
+                ctx.lineWidth = 1.6
+                ctx.beginPath(); ctx.roundRect(px0, py0, pw, ph, 9); ctx.stroke()
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)'
+                ctx.lineWidth = 1.3
+                for (const ry of [py0 + ph * 0.36, py0 + ph * 0.62]) {
+                  ctx.beginPath()
+                  ctx.moveTo(px0 + 10, ry)
+                  ctx.bezierCurveTo(px0 + pw * 0.36, ry - 4, px0 + pw * 0.62, ry + 4, px0 + pw - 10, ry)
+                  ctx.stroke()
+                }
+                // 荷叶：三片小圆叶
+                for (const [lx, ly, r] of [[px0 + pw * 0.32, py0 + ph * 0.42, 5.5], [px0 + pw * 0.55, py0 + ph * 0.3, 4], [px0 + pw * 0.62, py0 + ph * 0.55, 5]] as [number, number, number][]) {
+                  ctx.fillStyle = 'rgba(124,155,100,0.9)'
+                  ctx.beginPath(); ctx.ellipse(lx, ly, r, r * 0.62, 0, 0, Math.PI * 2); ctx.fill()
+                  ctx.strokeStyle = 'rgba(90,67,53,0.35)'
+                  ctx.lineWidth = 0.8
+                  ctx.beginPath(); ctx.moveTo(lx - r * 0.8, ly); ctx.lineTo(lx + r * 0.8, ly); ctx.stroke()
+                }
+                // 木栈道：压在水的下沿内侧
+                const dy = py0 + ph - 11, dh = 10
+                ctx.fillStyle = '#C79A5E'
+                ctx.strokeStyle = '#8A5B3A'
+                ctx.lineWidth = 1.5
+                ctx.beginPath(); ctx.roundRect(px0 + 5, dy, pw - 10, dh, 3); ctx.fill(); ctx.stroke()
+                ctx.strokeStyle = 'rgba(120,84,52,0.4)'
+                ctx.lineWidth = 1
+                for (let bx = px0 + 14; bx < px0 + pw - 10; bx += 12) {
+                  ctx.beginPath(); ctx.moveTo(bx, dy + 2); ctx.lineTo(bx, dy + dh - 2); ctx.stroke()
+                }
               }
             }
             ctx.restore()
