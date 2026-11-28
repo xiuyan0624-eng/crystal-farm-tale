@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, counterMul, itemName, movesForSpecies, type Element, type EnemyDef, type SkillDef, type Sprite } from '../game/data'
+import { CROPS, ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, counterMul, itemName, movesForSpecies, type Element, type EnemyDef, type SkillDef, type Sprite } from '../game/data'
 import { spriteImage } from '../game/spriteImages'
 import { ENEMY_IMAGES, BOSS_IMAGE } from '../game/enemyImages'
 import treeUrl from '../assets/sticker/tree.png'
@@ -56,6 +56,10 @@ interface BattleState {
   participants: string[]
   /** 每个上场精灵的招式剩余次数，按 movesForSpecies 下标对应 */
   ppMap: Record<string, number[]>
+  /** 随身蔬菜：spriteId → 背包里的作物 item id（开战时从背包挑） */
+  snackMap: Record<string, string>
+  /** 已经吃过菜的精灵（每场一次） */
+  snackUsed: Record<string, boolean>
 }
 
 export interface BattleStatus {
@@ -144,6 +148,16 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       const sp = state.sprites.find(s => s.id === id)!
       hpMap[id] = sp.hp
     })
+    // 随身蔬菜：从背包里挑一份（优先本元素作物，其次任意），战斗中血量低于 1/3 自动吃掉
+    const snackMap: Record<string, string> = {}
+    team.forEach(id => {
+      const sp = state.sprites.find(s => s.id === id)!
+      const pool = Object.keys(state.inventory).filter(k => k.startsWith('crop_') && state.inventory[k] > 0)
+      const cropOf = (k: string) => CROPS.find(c => k.startsWith(`crop_${c.id}`))
+      const sameEl = pool.find(k => cropOf(k)?.crystalElement === sp.element)
+      const pick = sameEl ?? pool[0]
+      if (pick) snackMap[id] = pick
+    })
     const ppMap: Record<string, number[]> = {}
     team.forEach(id => { ppMap[id] = movesForSpecies(state.sprites.find(s => s.id === id)!.speciesId).map(m => m.pp ?? 5) })
     const enemyName = isBoss ? '世界BOSS·苍穹古龙王（全服共斗）' : (enemy as EnemyDef).name
@@ -153,7 +167,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       enemyMax: isBoss ? state.worldBossMax : (enemy as EnemyDef).hp,
       team, hpMap, activeIdx: 0, energy: 1,
       log: [`${team.length}只精灵小队遭遇了 ${enemyName}！`],
-      defending: false, over: false, bossTotalDmg: 0, participants: [team[0]], ppMap,
+      defending: false, over: false, bossTotalDmg: 0, participants: [team[0]], ppMap, snackMap, snackUsed: {},
     })
     setSelectedEnemy(null)
   }
@@ -264,6 +278,19 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         b = pushLog(b, `${enemyName} 反击${emul > 1 ? '（克制你！）' : ''}，对「${cur.name}」造成 ${edmg} 点伤害`)
         popFloater(`-${edmg}`, 'left', 'hurt')
         fxAlly('hurt')
+
+        // 随身蔬菜：血量掉到 1/3 以下就吃掉（每场一次，从背包扣一份）
+        const snackId = battle.snackMap?.[cur.id]
+        if (snackId && !b.snackUsed[cur.id] && b.hpMap[cur.id] > 0 && b.hpMap[cur.id] <= cur.maxHp / 3 && (state.inventory[snackId] ?? 0) > 0) {
+          const crop = CROPS.find(c => snackId.startsWith(`crop_${c.id}`))
+          const healPct = 0.18 + 0.03 * Math.min(4, Math.floor((crop?.unlockLv ?? 1) / 10))
+          const healed = Math.round(cur.maxHp * healPct)
+          b.hpMap[cur.id] = Math.min(cur.maxHp, b.hpMap[cur.id] + healed)
+          b.snackUsed = { ...b.snackUsed, [cur.id]: true }
+          game.consumeCrop(snackId)
+          b = pushLog(b, `「${cur.name}」掏出${crop?.name ?? '蔬菜'}吃了，回复 ${healed} 点生命（每场限一次）`)
+          popFloater(`+${healed}`, 'left', 'heal')
+        }
       }
       // 能量回复
       b.energy = Math.min(3, b.energy + 1)
@@ -519,6 +546,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
                 {[0, 1, 2].map(i => <Icon key={i} name="gem" size={13} className={i < battle.energy ? 'text-berry' : 'text-line-strong'} />)}
               </span>
             </div>
+
           </div>
 
           {/* 伤害飘字 */}
@@ -577,6 +605,19 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         {/* 指令 + 战报 */}
         <div className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="space-y-1.5">
+            {(() => {
+              const sid = battle.snackMap?.[activeSprite.id]
+              if (!sid) return null
+              const crop = CROPS.find(c => sid.startsWith(`crop_${c.id}`))
+              const used = battle.snackUsed?.[activeSprite.id]
+              const qty = state.inventory[sid] ?? 0
+              return (
+                <div className={`flex items-center justify-between rounded-control border-hair border-line/70 bg-paper2/60 px-2.5 py-1.5 text-micro ${used ? 'text-inkfaint' : 'text-inksoft'}`}>
+                  <span>随身蔬菜：{crop?.name ?? '蔬菜'} ×{qty}</span>
+                  <span>{used ? '本场已吃掉' : '血量低于 1/3 自动吃 · 每场一次'}</span>
+                </div>
+              )
+            })()}
             <button
               onClick={() => { sfx('hit'); playerAction('attack') }}
               disabled={battle.over}

@@ -718,6 +718,16 @@ export function useGame() {
     if (msg) notify(msg)
   }, [notify])
 
+  /** 战斗里吃掉一份蔬菜：从背包扣 1 个（不计钱，属于消耗品） */
+  const consumeCrop = useCallback((itemId: string) => {
+    setState(s => {
+      if (!s.inventory[itemId]) return s
+      const inv = { ...s.inventory }
+      addItem(inv, itemId, -1)
+      return { ...s, inventory: inv }
+    })
+  }, [])
+
   const sellItem = useCallback((itemId: string) => {
     setState(s => {
       if (!s.inventory[itemId]) return s
@@ -1515,7 +1525,7 @@ export function useGame() {
 
   return {
     state, toasts, notify, selectedSeed, setSelectedSeed,
-    buySeed, buyAnimal, sellItem, buyBack, replantAll,
+    buySeed, buyAnimal, consumeCrop, sellItem, buyBack, replantAll,
     plant, water, fertilize, harvest, clearPest, upgradePlot, expandPlot, waterAll, harvestAll,
     feedAnimal, collectProduce,
     incubate, hatch, dismissHatch, feedSprite, summonLimited, assignJob,
