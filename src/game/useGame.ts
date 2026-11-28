@@ -69,6 +69,8 @@ export interface GameState {
   goalsClaimed: string[]
   /** 固定队伍（宝可梦式，BattlePanel 读写；只存 id） */
   team: string[]
+  /** 每只精灵指定携带的蔬菜（作物 base id）；空 = 自动按元素挑 */
+  snacks: Record<string, string>
   /** 刚刚发生的一次进化（不落盘，只驱动演出） */
   lastEvolve?: { fromSpecies: string; toSpecies: string; element: Element; n: number } | null
   /** 刚召唤出的限定传说：有值时弹「传说降临」演出（一次性，不落盘） */
@@ -312,6 +314,7 @@ function initialState(): GameState {
   ownerEquip: {},
     goalsClaimed: [],
     team: [],
+    snacks: {},
     daily: { date: '', water: 0, harvest: 0, elite: 0, claimed: [] },
     firstEarthCrystalGranted: false,
   }
@@ -353,6 +356,7 @@ function loadState(): GameState {
           lastHatchRarity: null,
         goalsClaimed: (parsed as Partial<GameState>).goalsClaimed ?? [],
         team: Array.isArray((parsed as Partial<GameState>).team) ? (parsed as Partial<GameState>).team! : [],
+        snacks: (parsed as Partial<GameState>).snacks ?? {},
         daily: (parsed as Partial<GameState>).daily ?? { date: '', water: 0, harvest: 0, elite: 0, claimed: [] },
       ownedEquips: (parsed as Partial<GameState>).ownedEquips ?? [],
       equipLevels: (parsed as Partial<GameState>).equipLevels ?? {},
@@ -1469,6 +1473,16 @@ export function useGame() {
     setState(s => ({ ...s, team: ids.slice(0, 6) }))
   }, [])
 
+  /** 指定某只精灵随身带的蔬菜（传空字符串 = 自动） */
+  const setSnack = useCallback((spriteId: string, cropId: string) => {
+    setState(s => {
+      const snacks = { ...(s.snacks ?? {}) }
+      if (cropId) snacks[spriteId] = cropId
+      else delete snacks[spriteId]
+      return { ...s, snacks }
+    })
+  }, [])
+
   const claimDaily = useCallback((taskId: 'water' | 'harvest' | 'elite') => {
     setState(s => {
       const task = DAILY_TASKS.find(t => t.id === taskId)
@@ -1530,7 +1544,7 @@ export function useGame() {
     feedAnimal, collectProduce,
     incubate, hatch, dismissHatch, feedSprite, summonLimited, assignJob,
     battleWin, awakenStar, equipItem, unequipSlot, enhanceEquip, craftCharm, convertPlot, removePlot, updateSpriteHp, damageWorldBoss, renameSprite, resetGame, devSet, claimGoal,
-    setTeam, claimDaily, DAILY_TASKS, dailyState: freshDaily(state.daily), dismissEvolve, dismissSummon, demoEvolve, demoSummon,
+    setTeam, setSnack, claimDaily, DAILY_TASKS, dailyState: freshDaily(state.daily), dismissEvolve, dismissSummon, demoEvolve, demoSummon,
     setGender,
   }
 }

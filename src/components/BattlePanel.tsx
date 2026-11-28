@@ -154,8 +154,10 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       const sp = state.sprites.find(s => s.id === id)!
       const pool = Object.keys(state.inventory).filter(k => k.startsWith('crop_') && state.inventory[k] > 0)
       const cropOf = (k: string) => CROPS.find(c => k.startsWith(`crop_${c.id}`))
+      const wanted = state.snacks?.[id]
+      const chosen = wanted ? pool.find(k => cropOf(k)?.id === wanted) : undefined
       const sameEl = pool.find(k => cropOf(k)?.crystalElement === sp.element)
-      const pick = sameEl ?? pool[0]
+      const pick = chosen ?? sameEl ?? pool[0]
       if (pick) snackMap[id] = pick
     })
     const ppMap: Record<string, number[]> = {}
@@ -755,7 +757,8 @@ export default function BattlePanel({ game, active = true, onStatus }: {
             const lowHp = sp.hp < sp.maxHp * 0.3
             const pickedIdx = teamPick.indexOf(sp.id)
             return (
-              <button key={sp.id} onClick={() => togglePick(sp.id)}
+              <div key={sp.id} className="space-y-1.5">
+              <button onClick={() => togglePick(sp.id)}
                 className={`flex items-center gap-2.5 rounded-control border-hair p-2.5 text-left transition-colors ${pickedIdx >= 0 ? 'border-berry bg-berry/10' : 'border-line bg-paper hover:bg-paper2'} ${isSupportLine(sp) ? 'opacity-80' : ''}`}>
                 <span className="sticker-tile">{spriteFace(sp, 'h-9 w-9')}</span>
                 <span className="min-w-0 flex-1">
@@ -796,7 +799,25 @@ export default function BattlePanel({ game, active = true, onStatus }: {
                     </button>
                   </span>
                 )}
-              </button>
+                </button>
+                {pickedIdx >= 0 && (() => {
+                  const avail = CROPS.filter(c => Object.keys(state.inventory).some(k => k.startsWith(`crop_${c.id}`) && state.inventory[k] > 0))
+                  const cur = state.snacks?.[sp.id] ?? ''
+                  return (
+                    <label className="flex items-center gap-1.5 px-1 text-micro text-inksoft">
+                      <span className="shrink-0">随身蔬菜</span>
+                      <select
+                        value={cur}
+                        onChange={e => { game.setSnack(sp.id, e.target.value); sfx('job') }}
+                        onClick={e => e.stopPropagation()}
+                        className="min-w-0 flex-1 rounded-control border-hair border-line bg-paper px-1.5 py-1 text-micro text-ink">
+                        <option value="">自动（优先本系）</option>
+                        {avail.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </label>
+                  )
+                })()}
+              </div>
             )
           })}
           {fighters.length === 0 && <p className="caption">暂无战斗精灵</p>}
