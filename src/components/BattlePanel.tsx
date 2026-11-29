@@ -168,8 +168,15 @@ export default function BattlePanel({ game, active = true, onStatus }: {
 
   const startBattle = (enemy: EnemyDef | 'boss') => {
     const autoPool = fighters.filter(f => !isSupportLine(f))
-    const team = teamPick.length > 0 ? teamPick : (autoPool.length > 0 ? autoPool : fighters).slice(0, 3).map(f => f.id)
-    if (team.length === 0) return
+    // 存档里的固定队伍可能含已放生/不存在的精灵：先按现存精灵过滤，避免 find(...)! 崩掉
+    const aliveIds = new Set(state.sprites.map(s => s.id))
+    const picked = teamPick.filter(id => aliveIds.has(id))
+    const fallback = (autoPool.length > 0 ? autoPool : fighters).slice(0, 3).map(f => f.id)
+    const team = picked.length > 0 ? picked : fallback
+    if (team.length === 0) {
+      game.notify?.('先去孵化池孵一颗蛋，再回来战斗')
+      return
+    }
     const isBoss = enemy === 'boss'
     const hpMap: Record<string, number> = {}
     team.forEach(id => {
@@ -1050,7 +1057,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       </section>
 
       {/* 编队 */}
-      <section className="card p-4">
+      <section className="card p-4" id="team-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="section-title" title="最多上阵 3 只，按顺序接力；不选则默认前 3 只">
             <Icon name="users" size={17} className="text-inksoft" />
@@ -1140,7 +1147,13 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {ENEMIES.map(e => (
             <button key={e.id}
-              onClick={() => setSelectedEnemy(selectedEnemy === e.id ? null : e.id)}
+              onClick={() => {
+                const next = selectedEnemy === e.id ? null : e.id
+                setSelectedEnemy(next)
+                if (next && typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+                  setTimeout(() => document.getElementById('team-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+                }
+              }}
               onDoubleClick={() => { if (fighters.length > 0) startBattle(e) }}
               title="单击查看，双击直接开战"
               className={`flex items-center gap-2.5 rounded-control border-hair p-2.5 text-left transition-colors ${selectedEnemy === e.id ? 'border-berry bg-berry/10' : 'border-line bg-paper hover:bg-paper2'}`}>
@@ -1153,6 +1166,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
                   <span className="inline-flex items-center gap-1"><ElementDot el={e.element} />{ELEMENTS[e.element].name}系</span>
                   <span className="num">推荐 Lv.{e.unlockLevel}</span>
                   <span className="num">生命 {e.hp} · 攻 {e.atk} · 防 {e.def}</span>
+                  {selectedEnemy === e.id && <span className="pill-soft border-berry/40 bg-berry/10 text-[10px] text-berry-deep">已选</span>}
                   {e.trait && (
                     <span className="pill-soft border-berry/25 bg-berry/5 text-[10px] text-berry-deep" title={TRAIT_INFO[e.trait].desc}>
                       {TRAIT_INFO[e.trait].name}{e.shield ? ' · 护盾' : ''}
@@ -1173,6 +1187,27 @@ export default function BattlePanel({ game, active = true, onStatus }: {
           </div>
         )}
       </section>
+
+      {/* 手机：选中怪物后固定出击条，避免在长列表里找不到按钮 */}
+      {selectedEnemy && fighters.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-line bg-paper/95 px-3 py-2.5 backdrop-blur lg:hidden"
+          style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom))' }}>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-caption font-bold text-ink">
+              出击 · {ENEMIES.find(e => e.id === selectedEnemy)?.name}
+            </div>
+            <div className="text-micro text-inksoft">
+              队伍 {teamPick.length > 0 ? `${teamPick.length} 只` : '默认前 3 只'} · 可先在上方编队里调顺序
+            </div>
+          </div>
+          <button onClick={() => setSelectedEnemy(null)} className="btn-ghost btn-xs">取消</button>
+          <button onClick={() => startBattle(ENEMIES.find(e => e.id === selectedEnemy)!)}
+            className="btn-primary btn-sm shrink-0">
+            <Icon name="swords" size={15} />
+            出击
+          </button>
+        </div>
+      )}
 
       {/* 世界 BOSS（整块可双击开战） */}
       <section
