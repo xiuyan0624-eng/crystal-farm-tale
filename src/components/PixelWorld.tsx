@@ -522,6 +522,14 @@ export default function PixelWorld({ game }: { game: GameApi }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [zoom, setZoom] = useState(false)
   const [popup, setPopup] = useState<Popup | null>(null)
+  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches
+  const [seedOpen, setSeedOpen] = useState(!narrow)
+  const [pastureOpen, setPastureOpen] = useState(!narrow)
+  // 长按地块直接浇水：按住 520ms 触发一次，随后的一次点击不再开弹窗
+  const pressRef = useRef<{ timer: number | null; idx: number; sx: number; sy: number; fired: boolean }>({ timer: null, idx: -1, sx: 0, sy: 0, fired: false })
+  const clearPress = () => {
+    if (pressRef.current.timer !== null) { window.clearTimeout(pressRef.current.timer); pressRef.current.timer = null }
+  }
   const seedRef = useRef<string | null>(null)
   seedRef.current = selectedSeed
   const gameRef = useRef(game)
@@ -1480,7 +1488,38 @@ export default function PixelWorld({ game }: { game: GameApi }) {
     setPopup(null)
   }
 
+  const plotAt = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current!
+    const rect = canvas.getBoundingClientRect()
+    const x = ((clientX - rect.left) / rect.width) * W
+    const y = ((clientY - rect.top) / rect.height) * H
+    return PLOT_POS.findIndex(([px, py]) => x >= px && x <= px + PLOT_SIZE && y >= py && y <= py + PLOT_SIZE)
+  }
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const idx = plotAt(e.clientX, e.clientY)
+    if (idx < 0) return
+    const g = gameRef.current
+    const plot = g.state.plots[idx]
+    if (!plot || !plot.cropId) return   // 只有种了东西的地块才长按浇水
+    pressRef.current = { timer: window.setTimeout(() => {
+      pressRef.current.fired = true
+      g.water(idx)
+      sfx('water')
+      const wb = workBonuses(g.state)
+      if (plotProgress(plot, wb) >= 1) g.notify('长按浇水：这块已经能收了 🌾')
+    }, 520), idx, sx: e.clientX, sy: e.clientY, fired: false }
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const p = pressRef.current
+    if (p.timer === null) return
+    if (Math.abs(e.clientX - p.sx) > 10 || Math.abs(e.clientY - p.sy) > 10) clearPress()
+  }
+  const onPointerUp = () => clearPress()
+  const onPointerCancel = () => clearPress()
+
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (pressRef.current.fired) { pressRef.current.fired = false; return }
     const canvas = canvasRef.current!
     const rect = canvas.getBoundingClientRect()
     const x = ((e.clientX - rect.left) / rect.width) * W
@@ -1594,7 +1633,7 @@ export default function PixelWorld({ game }: { game: GameApi }) {
     <div className="space-y-4">
       <div className="card overflow-hidden p-0">
         <div className="flex items-center justify-between gap-2 border-b border-hair border-line px-3 py-1.5 sm:hidden">
-          <span className="text-micro text-inksoft">{zoom ? '拖动查看 · 点地块更准' : '整片农场一屏可见'}</span>
+          <span className="text-micro text-inksoft">{zoom ? '拖动查看 · 长按地块浇水' : '整片农场一屏可见 · 长按地块浇水'}</span>
           <button onClick={() => { setZoom(z => !z); sfx('click') }} className="btn-ghost btn-xs">
             <Icon name={zoom ? 'minus' : 'plus'} size={13} />
             {zoom ? '缩小' : '放大'}
@@ -1603,7 +1642,18 @@ export default function PixelWorld({ game }: { game: GameApi }) {
         {/* 手机竖屏：可放大到 640px 宽再左右拖动，地块才点得准 */}
         <div className="overflow-x-auto">
         <div className="relative" style={{ width: zoom ? 'max(100%, 640px)' : '100%' }}>
-        <canvas ref={canvasRef} onClick={onClick} className="w-full block cursor-pointer" />
+        <canvas
+          ref={canvasRef}
+          onClick={onClick}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onPointerLeave={onPointerUp}
+          onContextMenu={e => e.preventDefault()}
+          className="w-full block cursor-pointer select-none"
+          style={{ touchAction: 'pan-x pan-y' }}
+        />
         {/* 动物操作弹窗 */}
         {popup?.kind === 'animal' && popupAnimal && popupDef && (
           <div className="card-float absolute z-10 w-60 p-3"
@@ -1767,11 +1817,14 @@ export default function PixelWorld({ game }: { game: GameApi }) {
 
       {/* 种子商店 + 牧场商店 */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <section className="card p-4">
-          <h3 className="section-title mb-3">
+        <section className="card p-0 sm:p-4">
+          <button type="button" onClick={() => { setSeedOpen(o => !o); sfx('click') }}
+            className="flex w-full items-center gap-2 px-4 pb-2 pt-3 text-left sm:pointer-events-none sm:px-0 sm:pb-0 sm:pt-0">
             <Icon name="leaf" size={16} className="text-sage-deep" />
-            种子商店
-          </h3>
+            <span className="section-title">种子商店</span>
+            <span className="ml-auto text-inksoft sm:hidden"><Icon name={seedOpen ? 'chevronUp' : 'chevronDown'} size={16} /></span>
+          </button>
+          <div className={`${seedOpen ? '' : 'hidden'} px-4 pb-4 sm:px-0 sm:pb-0`}>
           <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 xl:grid-cols-7">
             {CROPS.map(c => {
               const locked = state.farmLevel < c.unlockLv
@@ -1806,14 +1859,18 @@ export default function PixelWorld({ game }: { game: GameApi }) {
               )
             })}
           </div>
+          </div>
         </section>
 
-        <section className="card p-4">
-          <h3 className="section-title mb-3">
+        <section className="card p-0 sm:p-4">
+          <button type="button" onClick={() => { setPastureOpen(o => !o); sfx('click') }}
+            className="flex w-full items-center gap-2 px-4 pb-2 pt-3 text-left sm:pointer-events-none sm:px-0 sm:pb-0 sm:pt-0">
             <Icon name="users" size={16} className="text-inksoft" />
-            牧场商店
-            <span className="pill-soft ml-auto">动物产肥料，蜜蜂授粉</span>
-          </h3>
+            <span className="section-title">牧场商店</span>
+            <span className="pill-soft ml-auto hidden sm:inline">动物产肥料，蜜蜂授粉</span>
+            <span className="ml-auto text-inksoft sm:hidden"><Icon name={pastureOpen ? 'chevronUp' : 'chevronDown'} size={16} /></span>
+          </button>
+          <div className={`${pastureOpen ? '' : 'hidden'} px-4 pb-4 sm:px-0 sm:pb-0`}>
           <div className="grid grid-cols-4 gap-1.5">
             {ANIMALS.map(a => (
               <button key={a.id} onClick={() => { game.buyAnimal(a.id); sfx('buy') }}
@@ -1836,6 +1893,7 @@ export default function PixelWorld({ game }: { game: GameApi }) {
                 {a.id === 'bee' && <div className="text-caption text-sage-deep">全场品质 +15%</div>}
               </button>
             ))}
+          </div>
           </div>
         </section>
       </div>
