@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CROPS, ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, TRAIT_INFO, counterMul, itemName, movesForSpecies, type Element, type EnemyDef, type SkillDef, type Sprite } from '../game/data'
+import {
+  CROPS, ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, TRAIT_INFO, counterMul, itemName, movesForSpecies,
+  dailyWeather, weatherMul, BOUNTY_TAGS,
+  type Element, type EnemyDef, type SkillDef, type Sprite,
+} from '../game/data'
 import { spriteImage } from '../game/spriteImages'
 import { ENEMY_IMAGES, BOSS_IMAGE } from '../game/enemyImages'
 import treeUrl from '../assets/sticker/tree.png'
@@ -347,7 +351,8 @@ export default function BattlePanel({ game, active = true, onStatus }: {
           b = pushLog(b, `${skill.name}：回复 ${healAmt} 点生命（${skill.desc}）`)
         } else {
           const mul = counterMul(cur.element, enemyEl)
-          const dmg = Math.max(1, Math.round(cur.atk * skill.mul * mul - (enemyDef?.def ?? 20) * 0.5))
+          const wmul = weatherMul(cur.element, weather)
+          const dmg = Math.max(1, Math.round(cur.atk * skill.mul * mul * wmul - (enemyDef?.def ?? 20) * 0.5))
           const before = b.enemyHp
           b = hitEnemy(b, cur, dmg, mul > 1, false, skill.name)
           const dealt = before - b.enemyHp
@@ -359,7 +364,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       } else {
         fxAlly('lunge')
         const mul = counterMul(cur.element, enemyEl)
-        let dmg = Math.max(1, Math.round(cur.atk * mul - (enemyDef?.def ?? 20) * 0.5))
+        let dmg = Math.max(1, Math.round(cur.atk * mul * weatherMul(cur.element, weather) - (enemyDef?.def ?? 20) * 0.5))
         let tag = '普通攻击'
         let critFlag = false
         if (isAttackLine && Math.random() < 0.3) { dmg *= 2; tag = '会心暴击！'; critFlag = true }
@@ -429,18 +434,28 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         items.push({ id: MUT_MATS[Math.min(3, Math.floor(state.farmLevel / 15))], qty: 1 })
       }
       game.recordEnemyKill(ed.id, b.mutant)
-      b = pushLog(b, `🎉 胜利！全队获得 ${ed.expReward} 经验、💰${ed.coinReward} 金币、💎结晶×${ed.crystalReward.length}`)
+      const bountyTag = bounty.picked === ed.id && !bounty.done ? bounty.options.find(o => o.id === ed.id)?.tag : null
+      let expGain = ed.expReward
+      let coinGain = ed.coinReward
+      if (bountyTag === 'rich') coinGain = Math.round(coinGain * 1.5)
+      if (bountyTag === 'fierce') expGain = Math.round(expGain * 1.5)
+      if (bountyTag === 'prudent') items.push({ id: MUT_MATS[Math.min(3, Math.floor(state.farmLevel / 15))], qty: 1 })
+      if (bountyTag) {
+        game.finishBounty()
+        b = pushLog(b, `📜 今日讨伐完成：${BOUNTY_TAGS[bountyTag].name}加成已结算`)
+      }
+      b = pushLog(b, `🎉 胜利！全队获得 ${expGain} 经验、💰${coinGain} 金币、💎结晶×${ed.crystalReward.length}`)
       sfx('win')
       const gotExclusive = !!ed.exclusive && !state.ownedEquips.includes(ed.exclusive)
       const expMap: Record<string, number> = {}
-      b.team.forEach(id => { expMap[id] = b.participants.includes(id) ? ed.expReward : Math.round(ed.expReward * 0.3) })
+      b.team.forEach(id => { expMap[id] = b.participants.includes(id) ? expGain : Math.round(expGain * 0.3) })
       const shareTxt = b.team.map(id => {
         const sp2 = state.sprites.find(x => x.id === id)
         return `${sp2?.name ?? id} ${expMap[id]}`
       }).join(' · ')
       b = pushLog(b, `经验分配：${shareTxt}（未上场按 30% 学习装置结算）`)
-      battleWin(b.team, ed.expReward, ed.coinReward, ed.crystalReward, false, items, ed.exclusive, ed.id, expMap)
-      setLoot({ title: ed.name, exp: ed.expReward, coins: ed.coinReward, crystals: ed.crystalReward, items, equip: gotExclusive ? ed.exclusive : undefined, mutant: b.mutant })
+      battleWin(b.team, expGain, coinGain, ed.crystalReward, false, items, ed.exclusive, ed.shield ? ed.id : undefined, expMap)
+      setLoot({ title: ed.name, exp: expGain, coins: coinGain, crystals: ed.crystalReward, items, equip: gotExclusive ? ed.exclusive : undefined, mutant: b.mutant })
       setBattle(b)
       setTimeout(() => endBattle(b), 1200)
       return
@@ -572,8 +587,19 @@ export default function BattlePanel({ game, active = true, onStatus }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, battle])
 
+  const weather = dailyWeather()
+  const bounty = game.bountyToday
   const flee = () => {
-    if (!battle) return
+    if (!battle || battle.over) return
+    const ok = game.tryFlee()
+    if (!ok) {
+      const cur = battle.team[battle.activeIdx] ? state.sprites.find(x => x.id === battle.team[battle.activeIdx]) : null
+      let b = pushLog(battle, '没能甩开它…（今日首次逃跑必成功，之后 55%）')
+      if (cur) b = enemyTurn(b, cur)
+      setBattle(b)
+      notify('逃跑失败，它追了上来！')
+      return
+    }
     if (battle.enemy === 'boss' && battle.bossTotalDmg > 0) {
       const coins = Math.round(battle.bossTotalDmg / 15)
       battleWin(battle.team, 20, coins, [])
@@ -867,6 +893,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
           </button>
           <button
             onClick={flee}
+            title="每天第一次逃跑必定成功，之后 55%"
             className="flex flex-1 items-center justify-center gap-1.5 rounded-control border-hair border-line bg-paper px-3 py-2.5 text-caption font-bold text-ink transition-colors hover:bg-paper2">
             <Icon name="arrowUp" size={16} className="rotate-45" />
             逃跑
@@ -886,6 +913,41 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         </section>
       )}
 
+      {/* 今日讨伐 · 3 选 1 */}
+      <section className="card p-3">
+        <h2 className="section-title text-caption">
+          <Icon name="swords" size={15} className="text-inksoft" />
+          今日讨伐
+          <span className="ml-2 text-micro font-normal text-inkfaint">
+            {bounty.done ? '今日已完成，明天再来' : '3 选 1 · 击败所选目标领额外奖励'}
+          </span>
+        </h2>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          {bounty.options.map(o => {
+            const e = ENEMIES.find(x => x.id === o.id)
+            if (!e) return null
+            const tag = BOUNTY_TAGS[o.tag]
+            const on = bounty.picked === o.id
+            return (
+              <button
+                key={o.id}
+                onClick={() => { if (!bounty.done) { game.pickBounty(o.id); sfx('click') } }}
+                disabled={bounty.done}
+                className={`flex items-center gap-2 rounded-control border-hair px-2.5 py-2 text-left transition-colors ${
+                  on ? 'border-berry bg-berry/8' : 'border-line bg-paper hover:bg-paper2'
+                } ${bounty.done ? 'opacity-55' : ''}`}>
+                <img src={ENEMY_IMAGES[e.id] ?? BOSS_IMAGE} alt="" className="h-9 w-9 shrink-0 object-contain" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-caption font-bold text-ink">{e.name}</span>
+                  <span className="block text-micro text-inksoft">{tag.name} · {tag.desc}</span>
+                </span>
+                {on && <Icon name="sparkle" size={15} className="text-berry" />}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
       {/* 五行克制 */}
       <section className="card p-3">
         <h2 className="section-title text-caption">
@@ -904,6 +966,15 @@ export default function BattlePanel({ game, active = true, onStatus }: {
           <ElementDot el="wood" />
           <span>木</span>
           <span className="ml-2 text-inkfaint">克制 ×1.5 · 被克 ×0.75 · 光系中立</span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-hair border-line pt-2 text-micro text-inksoft">
+          <Icon name="sparkle" size={13} className="text-inksoft" />
+          <span className="font-bold text-ink">今日天候 · {weather.name}</span>
+          <ElementDot el={weather.boost} />
+          <span>{ELEMENTS[weather.boost].name}系伤害 +15%</span>
+          <ElementDot el={weather.weak} />
+          <span>{ELEMENTS[weather.weak].name}系 −10%</span>
+          <span className="text-inkfaint">（每天 0 点刷新）</span>
         </div>
       </section>
 

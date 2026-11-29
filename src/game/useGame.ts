@@ -3,9 +3,9 @@ import {
   ANIMALS, CROPS, CRYSTAL_Q, CROP_EXP, ELEMENTS, ELEMENT_LIST, EVOLVE_LEVEL, FERTILIZERS, JOBS,
   LIMITED_SPECIES, MAX_PLOTS, PLOT_LEVELS, QUALITIES, QUALITY_WEIGHTS, SPECIES_MAP,
   babiesOf, bestJobFor, calcStats, expForLevel, farmExpForLevel, itemName, jobEff, parseItem,
-  EQUIPS, EQUIP_MAP, MATERIALS, equipLevelMul, enhanceCost, EQUIP_MAX_LEVEL, PLOT_KINDS, plotExpandCost, rollCrystalQuality, specialsOf, STAR_LEVEL, STAR_SHARD_COST, STAR_SCALE_COST, STAR_MUL, SUMMON_COST,
+  ENEMIES, EQUIPS, EQUIP_MAP, MATERIALS, equipLevelMul, enhanceCost, EQUIP_MAX_LEVEL, PLOT_KINDS, plotExpandCost, rollCrystalQuality, specialsOf, STAR_LEVEL, STAR_SHARD_COST, STAR_SCALE_COST, STAR_MUL, SUMMON_COST,
   type PlotKind,
-  type Element, type FeedStat, type JobId, type Rarity, type Sprite, type SpriteSpecies,
+  type BountyTag, type Element, type FeedStat, type JobId, type Rarity, type Sprite, type SpriteSpecies,
 } from './data'
 import { GOALS } from './goals'
 
@@ -71,6 +71,10 @@ export interface GameState {
   team: string[]
   /** 每只精灵指定携带的蔬菜（作物 base id）；空 = 自动按元素挑 */
   snacks: Record<string, string>
+  /** 今日讨伐委托：3 选 1，击败所选目标领额外奖励 */
+  bounty?: { date: string; options: { id: string; tag: BountyTag }[]; picked: string | null; done: boolean }
+  /** 每日逃跑：每天第一次必定成功 */
+  flee?: { date: string; used: boolean }
   /** 野外图鉴：每种野怪击杀次数 / 其中变异体次数 */
   enemyKills?: Record<string, number>
   enemyMuts?: Record<string, number>
@@ -320,6 +324,8 @@ function initialState(): GameState {
     snacks: {},
     enemyKills: {},
     enemyMuts: {},
+    bounty: { date: '', options: [], picked: null, done: false },
+    flee: { date: '', used: false },
     daily: { date: '', water: 0, harvest: 0, elite: 0, claimed: [] },
     firstEarthCrystalGranted: false,
   }
@@ -362,6 +368,8 @@ function loadState(): GameState {
         goalsClaimed: (parsed as Partial<GameState>).goalsClaimed ?? [],
         team: Array.isArray((parsed as Partial<GameState>).team) ? (parsed as Partial<GameState>).team! : [],
         snacks: (parsed as Partial<GameState>).snacks ?? {},
+        bounty: (parsed as Partial<GameState>).bounty ?? { date: '', options: [], picked: null, done: false },
+        flee: (parsed as Partial<GameState>).flee ?? { date: '', used: false },
         enemyKills: (parsed as Partial<GameState>).enemyKills ?? {},
         enemyMuts: (parsed as Partial<GameState>).enemyMuts ?? {},
         daily: (parsed as Partial<GameState>).daily ?? { date: '', water: 0, harvest: 0, elite: 0, claimed: [] },
@@ -1490,6 +1498,52 @@ export function useGame() {
     })
   }, [])
 
+  /** 今天的讨伐委托（跨天自动刷新；3 只可选，存进存档保证选项稳定） */
+  const todayKey = new Date().toISOString().slice(0, 10)
+  const bountyToday =
+    state.bounty && state.bounty.date === todayKey && state.bounty.options.length === 3
+      ? state.bounty
+      : { date: todayKey, options: [] as { id: string; tag: BountyTag }[], picked: null as string | null, done: false }
+
+  useEffect(() => {
+    if (bountyToday.options.length === 3) return
+    const pool = ENEMIES.filter(e => !e.shield && e.unlockLevel <= state.farmLevel + 2)
+    const bag = (pool.length >= 3 ? pool : ENEMIES.filter(e => !e.shield)).slice()
+    const tags: BountyTag[] = ['rich', 'fierce', 'prudent']
+    const options: { id: string; tag: BountyTag }[] = []
+    for (let i = 0; i < 3 && bag.length; i++) {
+      const k = Math.floor(Math.random() * bag.length)
+      const [pick] = bag.splice(k, 1)
+      options.push({ id: pick.id, tag: tags[i] })
+    }
+    setState(s => ({ ...s, bounty: { date: todayKey, options, picked: null, done: false } }))
+  }, [bountyToday.options.length, state.farmLevel, todayKey])
+
+  const pickBounty = useCallback((enemyId: string) => {
+    setState(s => {
+      const key = new Date().toISOString().slice(0, 10)
+      const b = s.bounty && s.bounty.date === key ? s.bounty : bountyToday
+      if (b.done) return s
+      return { ...s, bounty: { ...b, picked: b.picked === enemyId ? null : enemyId } }
+    })
+  }, [bountyToday])
+
+  const finishBounty = useCallback(() => {
+    setState(s => {
+      const key = new Date().toISOString().slice(0, 10)
+      const b = s.bounty && s.bounty.date === key ? s.bounty : bountyToday
+      return { ...s, bounty: { ...b, done: true } }
+    })
+  }, [bountyToday])
+
+  /** 每日第一次逃跑必成功（返回是否成功） */
+  const tryFlee = useCallback((): boolean => {
+    const key = new Date().toISOString().slice(0, 10)
+    const used = state.flee?.date === key && state.flee.used
+    setState(s => ({ ...s, flee: { date: key, used: true } }))
+    return !used || Math.random() < 0.55
+  }, [state.flee])
+
   /** 记录一次野怪击杀（图鉴用） */
   const recordEnemyKill = useCallback((enemyId: string, mutant = false) => {
     setState(s => {
@@ -1562,7 +1616,7 @@ export function useGame() {
     feedAnimal, collectProduce,
     incubate, hatch, dismissHatch, feedSprite, summonLimited, assignJob,
     battleWin, awakenStar, equipItem, unequipSlot, enhanceEquip, craftCharm, convertPlot, removePlot, updateSpriteHp, damageWorldBoss, renameSprite, resetGame, devSet, claimGoal,
-    setTeam, setSnack, recordEnemyKill, claimDaily, DAILY_TASKS, dailyState: freshDaily(state.daily), dismissEvolve, dismissSummon, demoEvolve, demoSummon,
+    setTeam, setSnack, recordEnemyKill, claimDaily, bountyToday, pickBounty, finishBounty, tryFlee, DAILY_TASKS, dailyState: freshDaily(state.daily), dismissEvolve, dismissSummon, demoEvolve, demoSummon,
     setGender,
   }
 }

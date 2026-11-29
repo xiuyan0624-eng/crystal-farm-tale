@@ -622,3 +622,48 @@ export const CHAT_TEMPLATES = [
   '{p}：谁知道花奶牛为什么不下奶？——要先喂金玉米啊兄弟',
   '{p} 的农场被评为「今日最美农场」🌸',
 ]
+
+
+// -------------------- 每日天候 / 讨伐委托 --------------------
+export type WeatherId = 'sunny' | 'rainy' | 'windy' | 'misty' | 'starry'
+
+export interface WeatherDef {
+  id: WeatherId
+  name: string
+  desc: string
+  /** 伤害加成元素 */
+  boost: Element
+  /** 伤害衰减元素 */
+  weak: Element
+}
+
+export const WEATHERS: WeatherDef[] = [
+  { id: 'sunny', name: '晴', desc: '光系伤害 +15% · 水系 −10%', boost: 'light', weak: 'water' },
+  { id: 'rainy', name: '雨', desc: '水系伤害 +15% · 火系 −10%', boost: 'water', weak: 'fire' },
+  { id: 'windy', name: '风', desc: '木系伤害 +15% · 土系 −10%', boost: 'wood', weak: 'earth' },
+  { id: 'misty', name: '雾', desc: '土系伤害 +15% · 光系 −10%', boost: 'earth', weak: 'light' },
+  { id: 'starry', name: '星夜', desc: '火系伤害 +15% · 木系 −10%', boost: 'fire', weak: 'wood' },
+]
+
+/** 按日期（YYYY-MM-DD）确定性挑选当天天气，同一天永远一致 */
+export function dailyWeather(date = new Date()): WeatherDef {
+  const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return WEATHERS[h % WEATHERS.length]
+}
+
+/** 天候对某元素伤害的倍率 */
+export function weatherMul(el: Element, w: WeatherDef): number {
+  if (el === w.boost) return 1.15
+  if (el === w.weak) return 0.9
+  return 1
+}
+
+export type BountyTag = 'rich' | 'fierce' | 'prudent'
+
+export const BOUNTY_TAGS: Record<BountyTag, { name: string; desc: string; icon: string }> = {
+  rich: { name: '富矿', desc: '金币 +50%', icon: 'coin' },
+  fierce: { name: '凶暴', desc: '经验 +50%，但它攻击 +10%', icon: 'flame' },
+  prudent: { name: '丰饶', desc: '必掉一份强化材料', icon: 'gem' },
+}
