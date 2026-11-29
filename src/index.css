@@ -390,3 +390,12 @@
   50% { transform: scale(1.06); opacity: 1; }
 }
 .summon-halo { animation: summon-halo-pulse 3.2s ease-in-out infinite; }
+
+/* 手机横屏：把顶栏收掉，画布按高度铺满，尽量一屏种地 */
+@media (orientation: landscape) and (max-height: 620px) {
+  .ls-hide { display: none !important; }
+  .ls-nav { flex-wrap: nowrap; overflow-x: auto; padding-top: 4px; padding-bottom: 4px; }
+  .ls-card { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; }
+  .ls-canvas { width: auto !important; }
+  .ls-canvas > canvas { width: auto !important; height: calc(100vh - 150px); max-width: none; }
+}

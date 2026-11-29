@@ -97,10 +97,10 @@ function SpriteCard({ sprite, game }: { sprite: Sprite; game: GameApi }) {
       {species.rarity === 'legend' && <span className="rar-badge rar-badge-legend">传说</span>}
       {species.rarity === 'epic' && <span className="rar-badge rar-badge-epic">史诗</span>}
       {/* 头部：立绘 / 名字 / 稀有度 / 三维 */}
-      <div className={`flex items-start gap-3 ${species.rarity === 'legend' || species.rarity === 'epic' ? 'pr-10' : ''}`}>
-        <span className="sticker-tile-lg shrink-0">
+      <div className={`flex flex-col items-center gap-2.5 text-center sm:flex-row sm:items-start sm:gap-3 sm:text-left ${species.rarity === 'legend' || species.rarity === 'epic' ? 'sm:pr-10' : ''}`}>
+        <span className="sticker-tile-lg shrink-0 sm:size-auto">
           {img
-            ? <img src={img} className={`h-[50px] w-[50px] object-contain ${sprite.star ? 'star-art' : ''}`} alt={species.name} />
+            ? <img src={img} className={`h-[72px] w-[72px] object-contain sm:h-[50px] sm:w-[50px] ${sprite.star ? 'star-art' : ''}`} alt={species.name} />
             : <Icon name="gem" size={30} style={{ color: ELEMENTS[species.element].color }} />}
         </span>
 
@@ -112,7 +112,7 @@ function SpriteCard({ sprite, game }: { sprite: Sprite; game: GameApi }) {
               <button onClick={() => { renameSprite(sprite.id, name); setEditing(false) }} className="btn-primary btn-xs">保存</button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
               <span className="text-section font-bold text-ink">{sprite.name}</span>
               <button onClick={() => { setName(sprite.name); setEditing(true) }} aria-label="改名"
                 className="text-inkfaint hover:text-inksoft" title="改名">
@@ -127,7 +127,7 @@ function SpriteCard({ sprite, game }: { sprite: Sprite; game: GameApi }) {
               )}
             </div>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-inksoft">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-caption text-inksoft sm:justify-start">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-full" style={{ background: el.color }} />
               {el.name}系
@@ -142,11 +142,13 @@ function SpriteCard({ sprite, game }: { sprite: Sprite; game: GameApi }) {
           </p>
         </div>
 
-        <dl className="shrink-0 space-y-0.5 text-right text-micro text-inksoft">
-          <div><dt className="inline">生命 </dt><dd className="num inline text-ink">{Math.round(sprite.hp)}/{sprite.maxHp}</dd></div>
-          <div><dt className="inline">攻击 </dt><dd className="num inline text-ink">{sprite.atk}</dd></div>
-          <div><dt className="inline">防御 </dt><dd className="num inline text-ink">{sprite.def}</dd></div>
-          <div><dt className="inline">速度 </dt><dd className="num inline text-ink">{sprite.spd}</dd></div>
+        <dl className="w-full shrink-0 space-y-0.5 text-right text-micro text-inksoft sm:w-auto">
+          <div className="flex justify-center gap-3 sm:block">
+            <div><dt className="inline">生命 </dt><dd className="num inline text-ink">{Math.round(sprite.hp)}/{sprite.maxHp}</dd></div>
+            <div><dt className="inline">攻击 </dt><dd className="num inline text-ink">{sprite.atk}</dd></div>
+            <div><dt className="inline">防御 </dt><dd className="num inline text-ink">{sprite.def}</dd></div>
+            <div><dt className="inline">速度 </dt><dd className="num inline text-ink">{sprite.spd}</dd></div>
+          </div>
         </dl>
       </div>
 

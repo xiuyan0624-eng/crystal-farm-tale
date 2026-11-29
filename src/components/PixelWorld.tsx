@@ -551,6 +551,8 @@ export default function PixelWorld({ game }: { game: GameApi }) {
     /** 上一次看到的作物与虫害，用来播「收掉了 / 虫没了」的反馈 */
     prevCrop: Map<number, string | null>
     prevPest: Map<number, boolean>
+    /** 上一次是否已经成熟（用于「可收获」飘字） */
+    prevReady: Map<number, boolean>
     fx: { x: number; y: number; kind: 'water' | 'harvest' | 'pest'; until: number; text?: string }[]
   } | null>(null)
 
@@ -600,6 +602,7 @@ export default function PixelWorld({ game }: { game: GameApi }) {
       pending: null,
       popupRef: { current: null },
       prevWater: new Map(),
+      prevReady: new Map(),
       prevCrop: new Map(),
       prevPest: new Map(),
       fx: [],
@@ -646,6 +649,8 @@ export default function PixelWorld({ game }: { game: GameApi }) {
       const t = (now - start) / 1000
       const nowMs = Date.now()
       const wb = workBonuses(g)
+      // 小屏补偿：画布被缩到 372px 时，场景单位要放大，角标/飘字才看得清
+      const uiScale = Math.min(2.6, Math.max(1, 0.74 / Math.max(0.05, (canvas.clientWidth || W) / W)))
 
       // ---- 同步动物 ----
       const animalImg: Record<string, { img?: Img; emoji?: string; size: number; speed: number }> = {
@@ -723,6 +728,14 @@ export default function PixelWorld({ game }: { game: GameApi }) {
           }
         }
         st.prevWater.set(i, p.waterCount)
+        const wbNow = workBonuses(g)
+        const readyNow = p.cropId ? plotProgress(p, wbNow) >= 1 : false
+        const wasReady = st.prevReady.get(i) ?? false
+        if (readyNow && !wasReady) {
+          const [rx, ry] = PLOT_POS[i]
+          st.fx.push({ x: rx + PLOT_SIZE / 2, y: ry + 6, kind: 'harvest', until: t + 1.8, text: '可收获' })
+        }
+        st.prevReady.set(i, readyNow)
       })
 
       // ---- 收获 / 驱虫反馈：作物被收掉、虫没了，都在画面上给个响动 ----
@@ -1183,10 +1196,27 @@ export default function PixelWorld({ game }: { game: GameApi }) {
                 ctx.fillText(crop.icon, cx, cy + 12 + sway * 0.4)
                 ctx.restore()
               }
-              if (ready && Math.sin(t * 4 + i * 2) > 0.3) {
-                ctx.fillStyle = '#ffd76e'
-                ctx.beginPath(); ctx.arc(cx + 28, cy - 28, 3.5, 0, Math.PI * 2); ctx.fill()
-                ctx.beginPath(); ctx.arc(cx - 30, cy - 16, 2.5, 0, Math.PI * 2); ctx.fill()
+              if (ready) {
+                const bob = Math.sin(t * 3 + i) * 1.2
+                const r = Math.min(20, 9.5 * uiScale)
+                const bx = px + PLOT_SIZE - r - 2
+                const by = py + r + 2 + bob
+                ctx.save()
+                ctx.fillStyle = 'rgba(251,243,231,0.96)'
+                ctx.strokeStyle = '#7C9B64'
+                ctx.lineWidth = 2 * Math.min(uiScale, 1.8)
+                ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+                ctx.fillStyle = '#5E7A4A'
+                ctx.font = `bold ${Math.min(26, 11 * uiScale)}px sans-serif`
+                ctx.textAlign = 'center'
+                ctx.textBaseline = 'middle'
+                ctx.fillText('收', bx, by + 0.5)
+                ctx.restore()
+                if (Math.sin(t * 4 + i * 2) > 0.3) {
+                  ctx.fillStyle = '#ffd76e'
+                  ctx.beginPath(); ctx.arc(cx + 28, cy - 28, 3.5, 0, Math.PI * 2); ctx.fill()
+                  ctx.beginPath(); ctx.arc(cx - 30, cy - 16, 2.5, 0, Math.PI * 2); ctx.fill()
+                }
               }
               if (plot.pest) {
                 const wob = Math.sin(t * 5 + i) * 1.6
@@ -1402,7 +1432,7 @@ export default function PixelWorld({ game }: { game: GameApi }) {
         }
         if (f.text) {
           ctx.globalAlpha = Math.max(0, 1 - k) * 0.95
-          ctx.font = 'bold 15px sans-serif'
+          ctx.font = `bold ${Math.min(30, 15 * uiScale)}px sans-serif`
           ctx.textAlign = 'center'
           ctx.fillStyle = f.kind === 'harvest' ? '#C9922F' : '#7C9B64'
           ctx.fillText(f.text, f.x, f.y - 14 - k * 26)
@@ -1631,8 +1661,8 @@ export default function PixelWorld({ game }: { game: GameApi }) {
 
   return (
     <div className="space-y-4">
-      <div className="card overflow-hidden p-0">
-        <div className="flex items-center justify-between gap-2 border-b border-hair border-line px-3 py-1.5 sm:hidden">
+      <div className="card overflow-hidden p-0 ls-card">
+        <div className="ls-hide flex items-center justify-between gap-2 border-b border-hair border-line px-3 py-1.5 sm:hidden">
           <span className="text-micro text-inksoft">{zoom ? '拖动查看 · 长按地块浇水' : '整片农场一屏可见 · 长按地块浇水'}</span>
           <button onClick={() => { setZoom(z => !z); sfx('click') }} className="btn-ghost btn-xs">
             <Icon name={zoom ? 'minus' : 'plus'} size={13} />
@@ -1641,7 +1671,7 @@ export default function PixelWorld({ game }: { game: GameApi }) {
         </div>
         {/* 手机竖屏：可放大到 640px 宽再左右拖动，地块才点得准 */}
         <div className="overflow-x-auto">
-        <div className="relative" style={{ width: zoom ? 'max(100%, 640px)' : '100%' }}>
+        <div className="ls-canvas relative" style={{ width: zoom ? 'max(100%, 640px)' : '100%' }}>
         <canvas
           ref={canvasRef}
           onClick={onClick}
@@ -1774,8 +1804,8 @@ export default function PixelWorld({ game }: { game: GameApi }) {
         )}
         </div>
         </div>
-        <div className="flex flex-wrap justify-between gap-1 border-t border-line bg-paper2/80 px-3 py-1.5 text-micro text-inksoft">
-          <span>点地块播种 / 管理 / 收获 · 点动物喂食 / 收产出 · 点空地让农夫走过去</span>
+        <div className="ls-hide flex flex-wrap justify-between gap-1 border-t border-line bg-paper2/80 px-3 py-1.5 text-micro text-inksoft">
+          <span>点地块播种 / 管理 / 收获 · 长按地块直接浇水 · 点动物喂食 / 收产出</span>
         </div>
 
       </div>
