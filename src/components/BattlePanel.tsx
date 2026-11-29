@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CROPS, ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, counterMul, itemName, movesForSpecies, type Element, type EnemyDef, type SkillDef, type Sprite } from '../game/data'
+import { CROPS, ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, TRAIT_INFO, counterMul, itemName, movesForSpecies, type Element, type EnemyDef, type SkillDef, type Sprite } from '../game/data'
 import { spriteImage } from '../game/spriteImages'
 import { ENEMY_IMAGES, BOSS_IMAGE } from '../game/enemyImages'
 import treeUrl from '../assets/sticker/tree.png'
@@ -60,6 +60,18 @@ interface BattleState {
   snackMap: Record<string, string>
   /** 已经吃过菜的精灵（每场一次） */
   snackUsed: Record<string, boolean>
+  /** 当前回合数（从 1 开始） */
+  round: number
+  /** 精英护盾：未破时非克制伤害为 0 */
+  enemyShield: boolean
+  /** 野猪蓄力：本回合敌方是加强攻击 */
+  charging: boolean
+  /** 魔狼先手已触发 */
+  swiftDone: boolean
+  /** 流血剩余回合 */
+  bleed: number
+  /** 巨像过热是否已触发 */
+  overheated: boolean
 }
 
 export interface BattleStatus {
@@ -170,7 +182,18 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       team, hpMap, activeIdx: 0, energy: 1,
       log: [`${team.length}只精灵小队遭遇了 ${enemyName}！`],
       defending: false, over: false, bossTotalDmg: 0, participants: [team[0]], ppMap, snackMap, snackUsed: {},
+      round: 1,
+      enemyShield: !isBoss && !!(enemy as EnemyDef).shield,
+      charging: false,
+      swiftDone: false,
+      bleed: 0,
+      overheated: false,
     })
+    const eDef = isBoss ? null : (enemy as EnemyDef)
+    if (eDef?.trait) {
+      const tr = TRAIT_INFO[eDef.trait]
+      setTimeout(() => setBattle(prev => prev ? pushLog(prev, `特性「${tr.name}」：${tr.desc}`) : prev), 120)
+    }
     setSelectedEnemy(null)
   }
 
@@ -181,6 +204,68 @@ export default function BattlePanel({ game, active = true, onStatus }: {
   }
 
   const pushLog = (b: BattleState, ...lines: string[]) => ({ ...b, log: [...b.log.slice(-14), ...lines] })
+
+  /** 对敌方造成伤害：统一处理精英护盾、硬壳减伤、熔甲反伤 */
+  const hitEnemy = (b: BattleState, cur: Sprite, raw: number, counter: boolean, crit = false, label = ''): BattleState => {
+    const eDef = b.enemy === 'boss' ? null : (b.enemy as EnemyDef)
+    const enemyName = b.enemy === 'boss' ? '苍穹古龙王' : eDef!.name
+    let dmg = raw
+    if (b.enemyShield) {
+      if (counter) {
+        b.enemyShield = false
+        b = pushLog(b, `护盾被${ELEMENTS[cur.element].name}系克制击碎！`)
+      } else {
+        b = pushLog(b, `精英护盾吸收了这次伤害——需要用克制属性打破`)
+        popFloater('护盾', 'right', 'hurt')
+        return b
+      }
+    }
+    if (eDef?.trait === 'shell') {
+      if (crit) dmg = Math.round(dmg * 0.5)
+      if (!counter) dmg = Math.round(dmg * 0.8)
+    }
+    dmg = Math.max(1, dmg)
+    b.enemyHp = Math.max(0, b.enemyHp - dmg)
+    b.bossTotalDmg += dmg
+    b = pushLog(b, `${label}：对 ${enemyName} 造成 ${dmg} 点伤害${counter ? '（克制！）' : ''}`)
+    popFloater(`-${dmg}`, 'right', crit ? 'crit' : 'hit')
+    if (eDef?.trait === 'molten') {
+      const back = Math.min(Math.round(cur.maxHp * 0.15), Math.round(dmg * 0.12))
+      if (back > 0) {
+        b.hpMap = { ...b.hpMap, [cur.id]: Math.max(0, b.hpMap[cur.id] - back) }
+        b = pushLog(b, `熔甲反伤：对「${cur.name}」造成 ${back} 点伤害`)
+        popFloater(`-${back}`, 'left', 'hurt')
+      }
+    }
+    return b
+  }
+
+  /** 敌方行动：蓄力冲锋 / 群居补刀 / 流血 / 龙威抽能量都在这里 */
+  const enemyTurn = (b: BattleState, cur: Sprite): BattleState => {
+    const eDef = b.enemy === 'boss' ? null : (b.enemy as EnemyDef)
+    const enemyName = b.enemy === 'boss' ? '苍穹古龙王' : eDef!.name
+    const enemyEl: Element = b.enemy === 'boss' ? 'light' : eDef!.element
+    const eatk = b.enemy === 'boss' ? Math.max(58, Math.round(cur.maxHp * 0.12)) : eDef!.atk
+    const emul = counterMul(enemyEl, cur.element)
+    let edmg = Math.max(1, Math.round(eatk * emul - cur.def * 0.5))
+    let extraTag = ''
+    if (eDef?.trait === 'charge' && b.charging) { edmg = Math.round(edmg * 1.6); extraTag = '（蓄力冲撞！）' }
+    if (b.defending) { edmg = Math.round(edmg * 0.4); b.defending = false }
+    b.hpMap = { ...b.hpMap, [cur.id]: Math.max(0, b.hpMap[cur.id] - edmg) }
+    b = pushLog(b, `${enemyName} 反击${emul > 1 ? '（克制你！）' : ''}${extraTag}，对「${cur.name}」造成 ${edmg} 点伤害`)
+    popFloater(`-${edmg}`, 'left', 'hurt')
+    fxAlly('hurt')
+    // 群居：额外撕咬一次
+    if (eDef?.trait === 'swarm' && Math.random() < 0.25 && b.hpMap[cur.id] > 0) {
+      const bite = Math.max(1, Math.round(edmg * 0.4))
+      b.hpMap = { ...b.hpMap, [cur.id]: Math.max(0, b.hpMap[cur.id] - bite) }
+      b = pushLog(b, `群居：小史莱姆补了一口，造成 ${bite} 点伤害`)
+      popFloater(`-${bite}`, 'left', 'hurt')
+    }
+    // 流血：命中后挂 3 回合
+    if (eDef?.trait === 'swift' && b.bleed <= 0) { b.bleed = 3; b = pushLog(b, `「${cur.name}」被撕开伤口，开始流血（3 回合）`) }
+    return b
+  }
 
   /** 按怪物的掉落表滚一次战利品（基础怪每项 1 份，精英按区间） */
   const rollLoot = (ed: EnemyDef) => {
@@ -201,8 +286,6 @@ export default function BattlePanel({ game, active = true, onStatus }: {
     let sp = activeSprite
     const enemyDef = b.enemy === 'boss' ? null : (b.enemy as EnemyDef)
     const enemyEl: Element = b.enemy === 'boss' ? 'light' : enemyDef!.element
-    const enemyName = b.enemy === 'boss' ? '苍穹古龙王' : enemyDef!.name
-
     const actWith = (cur: Sprite): 'fainted' | 'ok' => {
       const species = SPECIES_MAP[cur.speciesId]
       const skill = picked ?? species.skills[0]
@@ -242,14 +325,13 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         } else {
           const mul = counterMul(cur.element, enemyEl)
           const dmg = Math.max(1, Math.round(cur.atk * skill.mul * mul - (enemyDef?.def ?? 20) * 0.5))
-          b.enemyHp = Math.max(0, b.enemyHp - dmg)
-          b.bossTotalDmg += dmg
-          b = pushLog(b, `${skill.name}${mul > 1 ? '（克制！）' : mul < 1 ? '（属性不利…）' : ''}：对 ${enemyName} 造成 ${dmg} 点伤害`)
-          popFloater(`-${dmg}`, 'right', 'crit')
+          const before = b.enemyHp
+          b = hitEnemy(b, cur, dmg, mul > 1, false, skill.name)
+          const dealt = before - b.enemyHp
           setBurst({ kind: 'skill', element: cur.element, n: Date.now() })
           fxEnemy()
           if (b.enemyHp <= 0) setBurst({ kind: 'finish', element: cur.element, n: Date.now() + 1 })
-          if (b.enemy === 'boss') damageWorldBoss(dmg)
+          if (b.enemy === 'boss' && dealt > 0) damageWorldBoss(dealt)
         }
       } else {
         fxAlly('lunge')
@@ -258,28 +340,19 @@ export default function BattlePanel({ game, active = true, onStatus }: {
         let tag = '普通攻击'
         let critFlag = false
         if (isAttackLine && Math.random() < 0.3) { dmg *= 2; tag = '会心暴击！'; critFlag = true }
-        if (mul > 1) tag += '（克制！）'
-        else if (mul < 1) tag += '（属性不利…）'
-        b.enemyHp = Math.max(0, b.enemyHp - dmg)
-        b.bossTotalDmg += dmg
-        b = pushLog(b, `${tag}：「${cur.name}」对 ${enemyName} 造成 ${dmg} 点伤害`)
-        popFloater(`-${dmg}`, 'right', critFlag ? 'crit' : 'hit')
+        if (mul < 1) tag += '（属性不利…）'
+        const beforeAtk = b.enemyHp
+        b = hitEnemy(b, cur, dmg, mul > 1, critFlag, `${tag}：「${cur.name}」`)
+        const dealtAtk = beforeAtk - b.enemyHp
         if (critFlag) setBurst({ kind: 'crit', element: cur.element, n: Date.now() })
         if (b.enemyHp <= 0) setBurst({ kind: 'finish', element: cur.element, n: Date.now() + 1 })
         fxEnemy()
-        if (b.enemy === 'boss') damageWorldBoss(dmg)
+        if (b.enemy === 'boss' && dealtAtk > 0) damageWorldBoss(dealtAtk)
       }
 
-      // 敌人反击
+      // 敌人反击（含特性）
       if (b.enemyHp > 0) {
-        const eatk = b.enemy === 'boss' ? Math.max(58, Math.round(cur.maxHp * 0.12)) : enemyDef!.atk
-        const emul = counterMul(enemyEl, cur.element)
-        let edmg = Math.max(1, Math.round(eatk * emul - cur.def * 0.5))
-        if (b.defending) { edmg = Math.round(edmg * 0.4); b.defending = false }
-        b.hpMap[cur.id] = Math.max(0, b.hpMap[cur.id] - edmg)
-        b = pushLog(b, `${enemyName} 反击${emul > 1 ? '（克制你！）' : ''}，对「${cur.name}」造成 ${edmg} 点伤害`)
-        popFloater(`-${edmg}`, 'left', 'hurt')
-        fxAlly('hurt')
+        b = enemyTurn(b, cur)
 
         // 随身蔬菜：血量掉到 1/3 以下就吃掉（每场一次，从背包扣一份）
         const snackId = battle.snackMap?.[cur.id]
@@ -297,6 +370,14 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       // 能量回复
       b.energy = Math.min(3, b.energy + 1)
       return b.hpMap[cur.id] <= 0 ? 'fainted' : 'ok'
+    }
+
+    // 迅捷：首回合敌人先手
+    if (enemyDef?.trait === 'swift' && !b.swiftDone && b.round === 1) {
+      b.swiftDone = true
+      b = pushLog(b, `迅捷：${enemyDef.name} 抢先出手！`)
+      b = enemyTurn(b, sp)
+      if (b.hpMap[sp.id] <= 0) b = pushLog(b, `「${sp.name}」还没出手就倒下了…`)
     }
 
     const result = actWith(sp)
@@ -359,6 +440,42 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       setTimeout(() => endBattle(b), 1500)
       return
     }
+    // 回合末：流血 / 龙威抽能量 / 巨像过热 / 野猪蓄力预警
+    if (!b.over) {
+      const curActive = state.sprites.find(x => x.id === b.team[b.activeIdx])
+      if (b.bleed > 0 && curActive && (b.hpMap[curActive.id] ?? 0) > 0) {
+        const bd = Math.max(1, Math.round(curActive.maxHp * 0.02))
+        b.hpMap = { ...b.hpMap, [curActive.id]: Math.max(0, (b.hpMap[curActive.id] ?? 0) - bd) }
+        b.bleed -= 1
+        b = pushLog(b, `流血：对「${curActive.name}」造成 ${bd} 点伤害`)
+      }
+      if (enemyDef?.trait === 'dragonmight' && b.energy > 0) {
+        b.energy -= 1
+        b = pushLog(b, '龙威：抽走你 1 点能量')
+      }
+      if (enemyDef?.trait === 'molten' && !b.overheated && b.round >= 4) {
+        b.overheated = true
+        let total = 0
+        b.team.forEach(id => {
+          const spx = state.sprites.find(x => x.id === id)
+          if (!spx || (b.hpMap[id] ?? 0) <= 0) return
+          const d2 = Math.max(1, Math.round(spx.maxHp * 0.08))
+          b.hpMap[id] = Math.max(0, b.hpMap[id] - d2)
+          total += d2
+        })
+        b = pushLog(b, `熔岩过热：全队受到 ${total} 点伤害（一次性）`)
+      }
+      if (b.enemyShield && b.round >= 3) {
+        b.enemyShield = false
+        b = pushLog(b, '精英护盾维持不住，自行消解了')
+      }
+      if (enemyDef?.trait === 'charge') {
+        b.charging = (b.round + 1) % 3 === 0
+        if (b.charging) b = pushLog(b, `${enemyDef.name} 开始蓄力，下一击更重！`)
+      }
+      b.round += 1
+    }
+
     setBattle(b)
   }
 
@@ -514,6 +631,16 @@ export default function BattlePanel({ game, active = true, onStatus }: {
               <ElementDot el={enemyEl} />
               {isBoss ? '苍穹古龙王' : ed!.name}
             </div>
+            {!isBoss && ed?.trait && (
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                <span className="pill-soft border-berry/30 bg-berry/5 text-[10px] text-berry-deep" title={TRAIT_INFO[ed.trait].desc}>
+                  {TRAIT_INFO[ed.trait].name}
+                </span>
+                {battle.enemyShield && <span className="pill-soft text-[10px] text-sky-700">护盾</span>}
+                {battle.charging && <span className="pill-soft text-[10px] text-butter-deep">蓄力</span>}
+                {battle.bleed > 0 && <span className="pill-soft text-[10px] text-danger">我·流血 {battle.bleed}</span>}
+              </div>
+            )}
             <div className={`mt-1 h-1.5 w-32 overflow-hidden rounded-full bg-line/70 ${enemyPct <= 30 ? 'boss-rage' : ''}`}>
               <div className={`h-full rounded-full transition-all duration-300 ${enemyPct <= 30 ? 'bg-berry' : 'bg-danger'}`} style={{ width: `${enemyPct}%` }} />
             </div>
@@ -847,6 +974,11 @@ export default function BattlePanel({ game, active = true, onStatus }: {
                   <span className="inline-flex items-center gap-1"><ElementDot el={e.element} />{ELEMENTS[e.element].name}系</span>
                   <span className="num">推荐 Lv.{e.unlockLevel}</span>
                   <span className="num">生命 {e.hp} · 攻 {e.atk} · 防 {e.def}</span>
+                  {e.trait && (
+                    <span className="pill-soft border-berry/25 bg-berry/5 text-[10px] text-berry-deep" title={TRAIT_INFO[e.trait].desc}>
+                      {TRAIT_INFO[e.trait].name}{e.shield ? ' · 护盾' : ''}
+                    </span>
+                  )}
                 </span>
               </span>
             </button>

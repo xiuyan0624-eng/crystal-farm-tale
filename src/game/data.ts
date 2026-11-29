@@ -415,6 +415,18 @@ export const MATERIALS: { id: string; name: string; icon: string; price: number;
 
 export interface LootDrop { id: string; chance: number; min: number; max: number }
 
+/** 野怪特性：每只怪一个行为标签，让 12 只怪打起来不一样 */
+export type EnemyTrait = 'swarm' | 'charge' | 'swift' | 'shell' | 'molten' | 'dragonmight'
+
+export const TRAIT_INFO: Record<EnemyTrait, { name: string; desc: string; icon: string }> = {
+  swarm: { name: '群居', desc: '每回合 25% 概率补一记 40% 的撕咬', icon: 'swarm' },
+  charge: { name: '蓄力冲锋', desc: '每隔两回合蓄力，下一击 ×1.6 并提前预警', icon: 'charge' },
+  swift: { name: '迅捷流血', desc: '首回合先手，命中后每回合流血 2% 最大生命', icon: 'swift' },
+  shell: { name: '硬壳', desc: '暴击伤害减半；非克制技能伤害 -20%', icon: 'shell' },
+  molten: { name: '熔甲', desc: '反伤 12% 所受伤害；第 4 回合过热，全队受伤', icon: 'molten' },
+  dragonmight: { name: '龙威', desc: '每回合抽走你 1 点能量', icon: 'dragonmight' },
+}
+
 export interface EnemyDef {
   id: string
   name: string
@@ -433,29 +445,33 @@ export interface EnemyDef {
   drops?: LootDrop[]
   /** 首次击杀必掉的专属装备（精英怪用，给玩家"刷这只怪拿这件"的目标） */
   exclusive?: string
+  /** 行为特性 */
+  trait?: EnemyTrait
+  /** 精英：首回合护盾，必须用克制属性才能打破 */
+  shield?: boolean
 }
 
 export const ENEMIES: EnemyDef[] = [
-  { id: 'slime', name: '草丛史莱姆', icon: '🟢', element: 'wood', hp: 100, atk: 12, def: 3, spd: 4, expReward: 40, coinReward: 20, crystalReward: ['wood'], unlockLevel: 1, drops: [{ id: 'fiber', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.3, min: 1, max: 2 }] },
-  { id: 'boar', name: '暴躁野猪', icon: '🐗', element: 'earth', hp: 260, atk: 30, def: 8, spd: 6, expReward: 120, coinReward: 35, crystalReward: ['earth', 'wood'], unlockLevel: 10, drops: [{ id: 'hide', chance: 0.8, min: 1, max: 2 }, { id: 'dust', chance: 0.35, min: 1, max: 2 }] },
-  { id: 'wolf', name: '月夜魔狼', icon: '🐺', element: 'fire', hp: 480, atk: 48, def: 12, spd: 12, expReward: 260, coinReward: 55, crystalReward: ['fire'], unlockLevel: 20, drops: [{ id: 'fang', chance: 0.8, min: 1, max: 2 }, { id: 'dust', chance: 0.4, min: 1, max: 3 }] },
-  { id: 'turtle', name: '深渊玄龟', icon: '🐢', element: 'water', hp: 950, atk: 62, def: 45, spd: 3, expReward: 500, coinReward: 80, crystalReward: ['water', 'earth'], unlockLevel: 30, drops: [{ id: 'shell', chance: 0.85, min: 1, max: 2 }, { id: 'dust', chance: 0.45, min: 1, max: 3 }] },
-  { id: 'golem', name: '熔岩巨像', icon: '🗿', element: 'fire', hp: 1600, atk: 92, def: 30, spd: 5, expReward: 900, coinReward: 130, crystalReward: ['fire', 'light'], unlockLevel: 40, drops: [{ id: 'ember', chance: 0.85, min: 1, max: 2 }, { id: 'dust', chance: 0.5, min: 2, max: 4 }] },
-  { id: 'dragon', name: '苍穹古龙', icon: '🐉', element: 'light', hp: 2600, atk: 125, def: 42, spd: 15, expReward: 1600, coinReward: 260, crystalReward: ['light', 'light'], unlockLevel: 50, drops: [{ id: 'scale', chance: 0.85, min: 1, max: 2 }, { id: 'dust', chance: 0.6, min: 2, max: 6 }] },
+  { id: 'slime', name: '草丛史莱姆', icon: '🟢', element: 'wood', hp: 100, atk: 12, def: 3, spd: 4, expReward: 40, coinReward: 20, crystalReward: ['wood'], unlockLevel: 1, trait: 'swarm', drops: [{ id: 'fiber', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.3, min: 1, max: 2 }] },
+  { id: 'boar', name: '暴躁野猪', icon: '🐗', element: 'earth', hp: 260, atk: 30, def: 8, spd: 6, expReward: 120, coinReward: 35, crystalReward: ['earth', 'wood'], unlockLevel: 10, trait: 'charge', drops: [{ id: 'hide', chance: 0.8, min: 1, max: 2 }, { id: 'dust', chance: 0.35, min: 1, max: 2 }] },
+  { id: 'wolf', name: '月夜魔狼', icon: '🐺', element: 'fire', hp: 480, atk: 48, def: 12, spd: 12, expReward: 260, coinReward: 55, crystalReward: ['fire'], unlockLevel: 20, trait: 'swift', drops: [{ id: 'fang', chance: 0.8, min: 1, max: 2 }, { id: 'dust', chance: 0.4, min: 1, max: 3 }] },
+  { id: 'turtle', name: '深渊玄龟', icon: '🐢', element: 'water', hp: 950, atk: 62, def: 45, spd: 3, expReward: 500, coinReward: 80, crystalReward: ['water', 'earth'], unlockLevel: 30, trait: 'shell', drops: [{ id: 'shell', chance: 0.85, min: 1, max: 2 }, { id: 'dust', chance: 0.45, min: 1, max: 3 }] },
+  { id: 'golem', name: '熔岩巨像', icon: '🗿', element: 'fire', hp: 1600, atk: 92, def: 30, spd: 5, expReward: 900, coinReward: 130, crystalReward: ['fire', 'light'], unlockLevel: 40, trait: 'molten', drops: [{ id: 'ember', chance: 0.85, min: 1, max: 2 }, { id: 'dust', chance: 0.5, min: 2, max: 4 }] },
+  { id: 'dragon', name: '苍穹古龙', icon: '🐉', element: 'light', hp: 2600, atk: 125, def: 42, spd: 15, expReward: 1600, coinReward: 260, crystalReward: ['light', 'light'], unlockLevel: 50, trait: 'dragonmight', drops: [{ id: 'scale', chance: 0.85, min: 1, max: 2 }, { id: 'dust', chance: 0.6, min: 2, max: 6 }] },
 
   // 精英变体：同一张贴纸换色，数值更高、掉落更好（解锁在基础怪之后）
   { id: 'slime_elite', name: '荧光史莱姆', icon: '💚', element: 'wood', hp: 420, atk: 26, def: 8, spd: 6, expReward: 180, coinReward: 60, crystalReward: ['wood', 'wood'], unlockLevel: 8,
-    tint: 'hue-rotate(70deg) saturate(1.15) brightness(1.05)', drops: [{ id: 'fiber', chance: 0.9, min: 2, max: 4 }, { id: 'dust', chance: 0.35, min: 1, max: 2 }], exclusive: 'bell_copper' },
+    tint: 'hue-rotate(70deg) saturate(1.15) brightness(1.05)', drops: [{ id: 'fiber', chance: 0.9, min: 2, max: 4 }, { id: 'dust', chance: 0.35, min: 1, max: 2 }], trait: 'swarm', shield: true, exclusive: 'bell_copper' },
   { id: 'boar_elite', name: '岩甲兽', icon: '🪨', element: 'earth', hp: 780, atk: 52, def: 26, spd: 7, expReward: 340, coinReward: 90, crystalReward: ['earth', 'earth'], unlockLevel: 18,
-    tint: 'hue-rotate(-18deg) saturate(0.9) brightness(0.98)', drops: [{ id: 'hide', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.45, min: 1, max: 3 }], exclusive: 'hoe_iron' },
+    tint: 'hue-rotate(-18deg) saturate(0.9) brightness(0.98)', drops: [{ id: 'hide', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.45, min: 1, max: 3 }], trait: 'charge', shield: true, exclusive: 'hoe_iron' },
   { id: 'wolf_elite', name: '霜牙狼', icon: '❄️', element: 'water', hp: 1200, atk: 78, def: 22, spd: 18, expReward: 620, coinReward: 120, crystalReward: ['water', 'water'], unlockLevel: 26,
-    tint: 'hue-rotate(160deg) saturate(1.05)', drops: [{ id: 'fang', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.5, min: 2, max: 4 }], exclusive: 'bell_silver' },
+    tint: 'hue-rotate(160deg) saturate(1.05)', drops: [{ id: 'fang', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.5, min: 2, max: 4 }], trait: 'swift', shield: true, exclusive: 'bell_silver' },
   { id: 'turtle_elite', name: '潮汐贝王', icon: '🐚', element: 'water', hp: 2100, atk: 96, def: 60, spd: 4, expReward: 980, coinReward: 170, crystalReward: ['water', 'earth'], unlockLevel: 34,
-    tint: 'hue-rotate(-40deg) saturate(1.1)', drops: [{ id: 'shell', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.55, min: 2, max: 5 }], exclusive: 'coat_rain' },
+    tint: 'hue-rotate(-40deg) saturate(1.1)', drops: [{ id: 'shell', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.55, min: 2, max: 5 }], trait: 'shell', shield: true, exclusive: 'coat_rain' },
   { id: 'golem_elite', name: '焚岩兽', icon: '🌋', element: 'fire', hp: 3200, atk: 138, def: 46, spd: 6, expReward: 1500, coinReward: 240, crystalReward: ['fire', 'fire'], unlockLevel: 42,
-    tint: 'hue-rotate(-24deg) saturate(1.25) brightness(1.03)', drops: [{ id: 'ember', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.6, min: 2, max: 6 }], exclusive: 'coat_winter' },
+    tint: 'hue-rotate(-24deg) saturate(1.25) brightness(1.03)', drops: [{ id: 'ember', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.6, min: 2, max: 6 }], trait: 'molten', shield: true, exclusive: 'coat_winter' },
   { id: 'dragon_elite', name: '星辉幼龙', icon: '⭐', element: 'light', hp: 4600, atk: 168, def: 54, spd: 20, expReward: 2400, coinReward: 360, crystalReward: ['light', 'light'], unlockLevel: 52,
-    tint: 'hue-rotate(28deg) saturate(1.2) brightness(1.06)', drops: [{ id: 'scale', chance: 0.9, min: 1, max: 2 }, { id: 'dust', chance: 0.7, min: 3, max: 8 }], exclusive: 'dress_starlight' },
+    tint: 'hue-rotate(28deg) saturate(1.2) brightness(1.06)', drops: [{ id: 'scale', chance: 0.9, min: 1, max: 2 }, { id: 'dust', chance: 0.7, min: 3, max: 8 }], trait: 'dragonmight', shield: true, exclusive: 'dress_starlight' },
 ]
 
 // -------------------- 品质系统 --------------------
