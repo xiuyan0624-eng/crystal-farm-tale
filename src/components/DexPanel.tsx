@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ELEMENTS, ELEMENT_LIST, RARITIES, SPECIES, type Element, type SpriteSpecies } from '../game/data'
+import { ELEMENTS, ELEMENT_LIST, RARITIES, SPECIES, ENEMIES, TRAIT_INFO, type Element, type SpriteSpecies } from '../game/data'
+import { ENEMY_IMAGES, BOSS_IMAGE } from '../game/enemyImages'
 import { spriteImage } from '../game/spriteImages'
 import { useOutline } from '../ui/outline'
 import type { GameApi } from '../game/useGame'
@@ -166,6 +167,45 @@ export default function DexPanel({ game }: { game: GameApi }) {
         )
       })}
       </div>
+
+      <section className="card p-4">
+        <h3 className="section-title mb-1 text-caption">
+          <Icon name="swords" size={15} className="text-inksoft" />
+          野外图鉴
+          <span className="pill-soft num">{ENEMIES.filter(e => (state.enemyKills?.[e.id] ?? 0) > 0).length}/{ENEMIES.length}</span>
+        </h3>
+        <p className="micro mb-3">打过的野怪会记录在这里 · 变异体（金边，属性 ×1.4）单列统计</p>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+          {ENEMIES.map(e => {
+            const kills = state.enemyKills?.[e.id] ?? 0
+            const muts = state.enemyMuts?.[e.id] ?? 0
+            const met = kills > 0
+            const locked = !met && e.unlockLevel > state.farmLevel + 3
+            return (
+              <div key={e.id} className={`rounded-control border-hair p-2 ${locked ? 'border-dashed border-line/70 bg-paper2/40' : 'border-line bg-paper'}`}>
+                <div className="flex items-center gap-2">
+                  <span className={`sticker-tile p-0 ${locked ? 'opacity-40 grayscale' : ''}`}>
+                    <img src={ENEMY_IMAGES[e.id] ?? BOSS_IMAGE} alt="" className="h-9 w-9 object-contain"
+                      style={!locked && e.tint ? { filter: e.tint } : undefined} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-caption font-bold text-ink">{locked ? '未遭遇' : e.name}</div>
+                    <div className="flex flex-wrap items-center gap-1 text-micro text-inksoft">
+                      <span className="inline-flex items-center gap-0.5"><span className="h-1.5 w-1.5 rounded-full" style={{ background: ELEMENTS[e.element].color }} />{ELEMENTS[e.element].name}</span>
+                      {e.trait && <span className="text-inkfaint">{TRAIT_INFO[e.trait].name}</span>}
+                      {e.shield && <span className="text-butter-deep">护盾</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-micro">
+                  <span className={met ? 'text-inksoft' : 'text-inkfaint'}>{met ? `击杀 ${kills}` : '尚未击杀'}</span>
+                  {muts > 0 && <span className="pill-soft border-butter/50 bg-butter/15 text-[10px] text-butter-deep">变异 ×{muts}</span>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </section>
 
       <section className="card-quiet flex items-start gap-2 p-3">
         <Icon name="sparkle" size={14} className="mt-0.5 text-inkfaint" />

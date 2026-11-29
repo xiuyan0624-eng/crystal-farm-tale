@@ -18,6 +18,8 @@ const canFight = (sp: Sprite) => !!SPECIES_MAP[sp.speciesId]
 /** 功能线（辅助型）精灵：技能以回复/增益为主，不建议上阵 */
 const isSupportLine = (sp: Sprite) => SPECIES_MAP[sp.speciesId]?.line === 'support'
 const hasSkill = (sp: Sprite) => (SPECIES_MAP[sp.speciesId]?.skills.length ?? 0) > 0
+/** 变异体必掉的材料，按农场等级递进 */
+const MUT_MATS = ['fiber', 'hide', 'fang', 'shell']
 // 展示图：幼体/成体/究极体都是贴纸，进化形态额外加一层元素色外发光
 function spriteFace(sp: Sprite, sizeCls: string) {
   const species = SPECIES_MAP[sp.speciesId]
@@ -72,6 +74,8 @@ interface BattleState {
   bleed: number
   /** 巨像过热是否已触发 */
   overheated: boolean
+  /** 变异体：属性 ×1.4、金边、必掉强化材料 */
+  mutant: boolean
 }
 
 export interface BattleStatus {
@@ -92,7 +96,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
   const [teamPick, setTeamPick] = useState<string[]>(() => (state.team ?? []).filter(id => state.sprites.some(s => s.id === id)).slice(0, 6))
   const [selectedEnemy, setSelectedEnemy] = useState<string | null>(null)
   const [auto, setAuto] = useState(false)
-  const [loot, setLoot] = useState<{ title: string; exp: number; coins: number; crystals: Element[]; items: { id: string; qty: number }[]; equip?: string } | null>(null)
+  const [loot, setLoot] = useState<{ title: string; exp: number; coins: number; crystals: Element[]; items: { id: string; qty: number }[]; equip?: string; mutant?: boolean } | null>(null)
   const [allyFx, setAllyFx] = useState<{ k: 'lunge' | 'hurt'; n: number } | null>(null)
   const [enemyFx, setEnemyFx] = useState<{ k: 'hurt'; n: number } | null>(null)
   /** 技能爆发 / 暴击特写：贴在敌人身上的一层光效 */
@@ -174,16 +178,35 @@ export default function BattlePanel({ game, active = true, onStatus }: {
     })
     const ppMap: Record<string, number[]> = {}
     team.forEach(id => { ppMap[id] = movesForSpecies(state.sprites.find(s => s.id === id)!.speciesId).map(m => m.pp ?? 5) })
-    const enemyName = isBoss ? '世界BOSS·苍穹古龙王（全服共斗）' : (enemy as EnemyDef).name
+    // 变异体：基础野怪 1.5% 概率出现（精英/BOSS 不再叠一层）
+    const baseDef = isBoss ? null : (enemy as EnemyDef)
+    const mutant = !!baseDef && !baseDef.shield && Math.random() < 0.015
+    const scaledDef =
+      baseDef && mutant
+        ? {
+            ...baseDef,
+            name: `变异·${baseDef.name}`,
+            hp: Math.round(baseDef.hp * 1.4),
+            atk: Math.round(baseDef.atk * 1.4),
+            def: Math.round(baseDef.def * 1.4),
+            expReward: Math.round(baseDef.expReward * 1.4),
+            coinReward: Math.round(baseDef.coinReward * 1.4),
+          }
+        : (enemy as EnemyDef)
+    const enemyName = isBoss ? '世界BOSS·苍穹古龙王（全服共斗）' : scaledDef?.name
     setBattle({
-      enemy,
-      enemyHp: isBoss ? state.worldBossHp : (enemy as EnemyDef).hp,
-      enemyMax: isBoss ? state.worldBossMax : (enemy as EnemyDef).hp,
+      enemy: isBoss ? 'boss' : (scaledDef as EnemyDef),
+      enemyHp: isBoss ? state.worldBossHp : (scaledDef as EnemyDef).hp,
+      enemyMax: isBoss ? state.worldBossMax : (scaledDef as EnemyDef).hp,
       team, hpMap, activeIdx: 0, energy: 1,
-      log: [`${team.length}只精灵小队遭遇了 ${enemyName}！`],
+      log: [
+        `${team.length}只精灵小队遭遇了 ${enemyName}！`,
+        ...(mutant ? ['★ 变异体出现：属性 ×1.4，击败必掉强化材料'] : []),
+      ],
       defending: false, over: false, bossTotalDmg: 0, participants: [team[0]], ppMap, snackMap, snackUsed: {},
       round: 1,
-      enemyShield: !isBoss && !!(enemy as EnemyDef).shield,
+      mutant,
+      enemyShield: !isBoss && !!(scaledDef as EnemyDef).shield,
       charging: false,
       swiftDone: false,
       bleed: 0,
@@ -401,6 +424,11 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       b.over = true
       const ed = enemyDef!
       const items = rollLoot(ed)
+      if (b.mutant) {
+        items.push({ id: 'dust', qty: 3 })
+        items.push({ id: MUT_MATS[Math.min(3, Math.floor(state.farmLevel / 15))], qty: 1 })
+      }
+      game.recordEnemyKill(ed.id, b.mutant)
       b = pushLog(b, `🎉 胜利！全队获得 ${ed.expReward} 经验、💰${ed.coinReward} 金币、💎结晶×${ed.crystalReward.length}`)
       sfx('win')
       const gotExclusive = !!ed.exclusive && !state.ownedEquips.includes(ed.exclusive)
@@ -412,7 +440,7 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       }).join(' · ')
       b = pushLog(b, `经验分配：${shareTxt}（未上场按 30% 学习装置结算）`)
       battleWin(b.team, ed.expReward, ed.coinReward, ed.crystalReward, false, items, ed.exclusive, ed.id, expMap)
-      setLoot({ title: ed.name, exp: ed.expReward, coins: ed.coinReward, crystals: ed.crystalReward, items, equip: gotExclusive ? ed.exclusive : undefined })
+      setLoot({ title: ed.name, exp: ed.expReward, coins: ed.coinReward, crystals: ed.crystalReward, items, equip: gotExclusive ? ed.exclusive : undefined, mutant: b.mutant })
       setBattle(b)
       setTimeout(() => endBattle(b), 1200)
       return
@@ -624,13 +652,22 @@ export default function BattlePanel({ game, active = true, onStatus }: {
                 src={isBoss ? BOSS_IMAGE : (ENEMY_IMAGES[ed!.id] ?? BOSS_IMAGE)}
                 alt={isBoss ? '苍穹古龙王' : ed!.name}
                 className={`${isBoss ? 'h-40' : 'h-32'} object-contain drop-shadow`}
-                style={!isBoss && ed?.tint ? { filter: ed.tint } : undefined}
+                style={
+                  !isBoss && battle.mutant
+                    ? { filter: 'drop-shadow(0 0 10px rgba(231,180,83,0.9)) drop-shadow(0 0 22px rgba(231,180,83,0.45)) saturate(1.2)' }
+                    : !isBoss && ed?.tint ? { filter: ed.tint } : undefined
+                }
               />
             </span>
             <div className="mt-1 flex items-center gap-1 rounded-full bg-paper2/95 px-2 py-0.5 text-micro font-bold text-ink">
               <ElementDot el={enemyEl} />
               {isBoss ? '苍穹古龙王' : ed!.name}
             </div>
+            {!isBoss && battle.mutant && (
+              <div className="mt-1 flex items-center justify-center gap-1">
+                <span className="pill-soft border-butter/60 bg-butter/20 text-[10px] text-butter-deep">变异体 · 属性 ×1.4</span>
+              </div>
+            )}
             {!isBoss && ed?.trait && (
               <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
                 <span className="pill-soft border-berry/30 bg-berry/5 text-[10px] text-berry-deep" title={TRAIT_INFO[ed.trait].desc}>

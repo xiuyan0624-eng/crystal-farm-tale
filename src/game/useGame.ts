@@ -71,6 +71,9 @@ export interface GameState {
   team: string[]
   /** 每只精灵指定携带的蔬菜（作物 base id）；空 = 自动按元素挑 */
   snacks: Record<string, string>
+  /** 野外图鉴：每种野怪击杀次数 / 其中变异体次数 */
+  enemyKills?: Record<string, number>
+  enemyMuts?: Record<string, number>
   /** 刚刚发生的一次进化（不落盘，只驱动演出） */
   lastEvolve?: { fromSpecies: string; toSpecies: string; element: Element; n: number } | null
   /** 刚召唤出的限定传说：有值时弹「传说降临」演出（一次性，不落盘） */
@@ -315,6 +318,8 @@ function initialState(): GameState {
     goalsClaimed: [],
     team: [],
     snacks: {},
+    enemyKills: {},
+    enemyMuts: {},
     daily: { date: '', water: 0, harvest: 0, elite: 0, claimed: [] },
     firstEarthCrystalGranted: false,
   }
@@ -357,6 +362,8 @@ function loadState(): GameState {
         goalsClaimed: (parsed as Partial<GameState>).goalsClaimed ?? [],
         team: Array.isArray((parsed as Partial<GameState>).team) ? (parsed as Partial<GameState>).team! : [],
         snacks: (parsed as Partial<GameState>).snacks ?? {},
+        enemyKills: (parsed as Partial<GameState>).enemyKills ?? {},
+        enemyMuts: (parsed as Partial<GameState>).enemyMuts ?? {},
         daily: (parsed as Partial<GameState>).daily ?? { date: '', water: 0, harvest: 0, elite: 0, claimed: [] },
       ownedEquips: (parsed as Partial<GameState>).ownedEquips ?? [],
       equipLevels: (parsed as Partial<GameState>).equipLevels ?? {},
@@ -1483,6 +1490,17 @@ export function useGame() {
     })
   }, [])
 
+  /** 记录一次野怪击杀（图鉴用） */
+  const recordEnemyKill = useCallback((enemyId: string, mutant = false) => {
+    setState(s => {
+      const enemyKills = { ...(s.enemyKills ?? {}) }
+      const enemyMuts = { ...(s.enemyMuts ?? {}) }
+      enemyKills[enemyId] = (enemyKills[enemyId] ?? 0) + 1
+      if (mutant) enemyMuts[enemyId] = (enemyMuts[enemyId] ?? 0) + 1
+      return { ...s, enemyKills, enemyMuts }
+    })
+  }, [])
+
   const claimDaily = useCallback((taskId: 'water' | 'harvest' | 'elite') => {
     setState(s => {
       const task = DAILY_TASKS.find(t => t.id === taskId)
@@ -1544,7 +1562,7 @@ export function useGame() {
     feedAnimal, collectProduce,
     incubate, hatch, dismissHatch, feedSprite, summonLimited, assignJob,
     battleWin, awakenStar, equipItem, unequipSlot, enhanceEquip, craftCharm, convertPlot, removePlot, updateSpriteHp, damageWorldBoss, renameSprite, resetGame, devSet, claimGoal,
-    setTeam, setSnack, claimDaily, DAILY_TASKS, dailyState: freshDaily(state.daily), dismissEvolve, dismissSummon, demoEvolve, demoSummon,
+    setTeam, setSnack, recordEnemyKill, claimDaily, DAILY_TASKS, dailyState: freshDaily(state.daily), dismissEvolve, dismissSummon, demoEvolve, demoSummon,
     setGender,
   }
 }

@@ -461,17 +461,17 @@ export const ENEMIES: EnemyDef[] = [
 
   // 精英变体：同一张贴纸换色，数值更高、掉落更好（解锁在基础怪之后）
   { id: 'slime_elite', name: '荧光史莱姆', icon: '💚', element: 'wood', hp: 420, atk: 26, def: 8, spd: 6, expReward: 180, coinReward: 60, crystalReward: ['wood', 'wood'], unlockLevel: 8,
-    tint: 'hue-rotate(70deg) saturate(1.15) brightness(1.05)', drops: [{ id: 'fiber', chance: 0.9, min: 2, max: 4 }, { id: 'dust', chance: 0.35, min: 1, max: 2 }], trait: 'swarm', shield: true, exclusive: 'bell_copper' },
+    drops: [{ id: 'fiber', chance: 0.9, min: 2, max: 4 }, { id: 'dust', chance: 0.35, min: 1, max: 2 }], trait: 'swarm', shield: true, exclusive: 'bell_copper' },
   { id: 'boar_elite', name: '岩甲兽', icon: '🪨', element: 'earth', hp: 780, atk: 52, def: 26, spd: 7, expReward: 340, coinReward: 90, crystalReward: ['earth', 'earth'], unlockLevel: 18,
-    tint: 'hue-rotate(-18deg) saturate(0.9) brightness(0.98)', drops: [{ id: 'hide', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.45, min: 1, max: 3 }], trait: 'charge', shield: true, exclusive: 'hoe_iron' },
+    drops: [{ id: 'hide', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.45, min: 1, max: 3 }], trait: 'charge', shield: true, exclusive: 'hoe_iron' },
   { id: 'wolf_elite', name: '霜牙狼', icon: '❄️', element: 'water', hp: 1200, atk: 78, def: 22, spd: 18, expReward: 620, coinReward: 120, crystalReward: ['water', 'water'], unlockLevel: 26,
-    tint: 'hue-rotate(160deg) saturate(1.05)', drops: [{ id: 'fang', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.5, min: 2, max: 4 }], trait: 'swift', shield: true, exclusive: 'bell_silver' },
+    drops: [{ id: 'fang', chance: 0.85, min: 1, max: 3 }, { id: 'dust', chance: 0.5, min: 2, max: 4 }], trait: 'swift', shield: true, exclusive: 'bell_silver' },
   { id: 'turtle_elite', name: '潮汐贝王', icon: '🐚', element: 'water', hp: 2100, atk: 96, def: 60, spd: 4, expReward: 980, coinReward: 170, crystalReward: ['water', 'earth'], unlockLevel: 34,
-    tint: 'hue-rotate(-40deg) saturate(1.1)', drops: [{ id: 'shell', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.55, min: 2, max: 5 }], trait: 'shell', shield: true, exclusive: 'coat_rain' },
+    drops: [{ id: 'shell', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.55, min: 2, max: 5 }], trait: 'shell', shield: true, exclusive: 'coat_rain' },
   { id: 'golem_elite', name: '焚岩兽', icon: '🌋', element: 'fire', hp: 3200, atk: 138, def: 46, spd: 6, expReward: 1500, coinReward: 240, crystalReward: ['fire', 'fire'], unlockLevel: 42,
-    tint: 'hue-rotate(-24deg) saturate(1.25) brightness(1.03)', drops: [{ id: 'ember', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.6, min: 2, max: 6 }], trait: 'molten', shield: true, exclusive: 'coat_winter' },
+    drops: [{ id: 'ember', chance: 0.9, min: 1, max: 3 }, { id: 'dust', chance: 0.6, min: 2, max: 6 }], trait: 'molten', shield: true, exclusive: 'coat_winter' },
   { id: 'dragon_elite', name: '星辉幼龙', icon: '⭐', element: 'light', hp: 4600, atk: 168, def: 54, spd: 20, expReward: 2400, coinReward: 360, crystalReward: ['light', 'light'], unlockLevel: 52,
-    tint: 'hue-rotate(28deg) saturate(1.2) brightness(1.06)', drops: [{ id: 'scale', chance: 0.9, min: 1, max: 2 }, { id: 'dust', chance: 0.7, min: 3, max: 8 }], trait: 'dragonmight', shield: true, exclusive: 'dress_starlight' },
+    drops: [{ id: 'scale', chance: 0.9, min: 1, max: 2 }, { id: 'dust', chance: 0.7, min: 3, max: 8 }], trait: 'dragonmight', shield: true, exclusive: 'dress_starlight' },
 ]
 
 // -------------------- 品质系统 --------------------
