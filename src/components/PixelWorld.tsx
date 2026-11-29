@@ -1197,25 +1197,20 @@ export default function PixelWorld({ game }: { game: GameApi }) {
                 ctx.restore()
               }
               if (ready) {
-                const bob = Math.sin(t * 3 + i) * 1.2
-                const r = Math.min(20, 9.5 * uiScale)
-                const bx = px + PLOT_SIZE - r - 2
-                const by = py + r + 2 + bob
+                // 成熟提示只留柔和金光 + 星点，去掉文字角标
+                const pulse = 0.55 + 0.45 * Math.abs(Math.sin(t * 2.2 + i))
                 ctx.save()
-                ctx.fillStyle = 'rgba(251,243,231,0.96)'
-                ctx.strokeStyle = '#7C9B64'
-                ctx.lineWidth = 2 * Math.min(uiScale, 1.8)
-                ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
-                ctx.fillStyle = '#5E7A4A'
-                ctx.font = `bold ${Math.min(26, 11 * uiScale)}px sans-serif`
-                ctx.textAlign = 'center'
-                ctx.textBaseline = 'middle'
-                ctx.fillText('收', bx, by + 0.5)
+                ctx.globalAlpha = 0.5 * pulse
+                const glow = ctx.createRadialGradient(cx, cy - 6, 6, cx, cy - 6, PLOT_SIZE * 0.62)
+                glow.addColorStop(0, 'rgba(255,214,110,0.85)')
+                glow.addColorStop(1, 'rgba(255,214,110,0)')
+                ctx.fillStyle = glow
+                ctx.beginPath(); ctx.arc(cx, cy - 6, PLOT_SIZE * 0.62, 0, Math.PI * 2); ctx.fill()
                 ctx.restore()
-                if (Math.sin(t * 4 + i * 2) > 0.3) {
+                if (Math.sin(t * 4 + i * 2) > 0.2) {
                   ctx.fillStyle = '#ffd76e'
-                  ctx.beginPath(); ctx.arc(cx + 28, cy - 28, 3.5, 0, Math.PI * 2); ctx.fill()
-                  ctx.beginPath(); ctx.arc(cx - 30, cy - 16, 2.5, 0, Math.PI * 2); ctx.fill()
+                  ctx.beginPath(); ctx.arc(cx + 24, cy - 26, 3.2 * uiScale, 0, Math.PI * 2); ctx.fill()
+                  ctx.beginPath(); ctx.arc(cx - 26, cy - 14, 2.2 * uiScale, 0, Math.PI * 2); ctx.fill()
                 }
               }
               if (plot.pest) {
