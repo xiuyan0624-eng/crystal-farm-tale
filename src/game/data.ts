@@ -449,6 +449,18 @@ export interface EnemyDef {
   trait?: EnemyTrait
   /** 精英：首回合护盾，必须用克制属性才能打破 */
   shield?: boolean
+  /** 大招间隔（回合）；不填按 5 回合 */
+  ultEvery?: number
+}
+
+/** 各特性的「大招」文案（预告 → 下回合全体受击） */
+export const ULTIMATES: Record<EnemyTrait, { name: string; desc: string }> = {
+  swarm: { name: '潮涌撕咬', desc: '召唤同类，对全队各咬一口' },
+  charge: { name: '蛮横冲锋', desc: '直线冲撞，全队受到伤害' },
+  swift: { name: '影袭', desc: '闪到身后，全队受到伤害并可能流血' },
+  shell: { name: '甲壳碾压', desc: '缩进壳里滚过全场' },
+  molten: { name: '熔岩喷发', desc: '地面裂开，全队被灼烧' },
+  dragonmight: { name: '龙威咆哮', desc: '龙吟镇场，全队受伤并被抽走能量' },
 }
 
 export const ENEMIES: EnemyDef[] = [
@@ -666,4 +678,16 @@ export const BOUNTY_TAGS: Record<BountyTag, { name: string; desc: string; icon: 
   rich: { name: '富矿', desc: '金币 +50%', icon: 'coin' },
   fierce: { name: '凶暴', desc: '经验 +50%，但它攻击 +10%', icon: 'flame' },
   prudent: { name: '丰饶', desc: '必掉一份强化材料', icon: 'gem' },
+}
+
+
+/** 天候对作物生长的影响（雨天更快、雾天更慢） */
+export function weatherFarmMul(w: WeatherDef): number {
+  switch (w.id) {
+    case 'rainy': return 1.15
+    case 'sunny': return 1.08
+    case 'starry': return 1.05
+    case 'windy': return 1.02
+    case 'misty': return 0.92
+  }
 }

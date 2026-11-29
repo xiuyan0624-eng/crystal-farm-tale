@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CROPS, ELEMENTS, ENEMIES, EQUIP_MAP, SPECIES_MAP, TRAIT_INFO, counterMul, itemName, movesForSpecies,
-  dailyWeather, weatherMul, BOUNTY_TAGS,
+  dailyWeather, weatherMul, BOUNTY_TAGS, ULTIMATES,
   type Element, type EnemyDef, type SkillDef, type Sprite,
 } from '../game/data'
 import { spriteImage } from '../game/spriteImages'
@@ -80,6 +80,14 @@ interface BattleState {
   overheated: boolean
   /** 变异体：属性 ×1.4、金边、必掉强化材料 */
   mutant: boolean
+  /** 敌人当前攻击（精英随血线阶段提升） */
+  enemyAtk: number
+  /** 距离下一次大招还有几回合（0 = 本回合已预告） */
+  ultIn: number
+  /** 大招已预告，下一回合全体受击 */
+  ultCharging: boolean
+  /** 精英血线阶段：0 初始 / 2 狂暴 / 3 濒死 */
+  phase: 0 | 2 | 3
 }
 
 export interface BattleStatus {
@@ -197,11 +205,17 @@ export default function BattlePanel({ game, active = true, onStatus }: {
             coinReward: Math.round(baseDef.coinReward * 1.4),
           }
         : (enemy as EnemyDef)
-    const enemyName = isBoss ? '世界BOSS·苍穹古龙王（全服共斗）' : scaledDef?.name
+    // 今日委托 · 凶暴：这只怪攻击 +10%（写在最终定义里，避免与变异/精英叠加顺序混乱）
+    const fiercePick = bounty.options.find(o => o.tag === 'fierce')?.id
+    const finalDef =
+      !isBoss && fiercePick === (scaledDef as EnemyDef)?.id
+        ? { ...(scaledDef as EnemyDef), name: `${(scaledDef as EnemyDef).name}（凶暴）`, atk: Math.round((scaledDef as EnemyDef).atk * 1.1) }
+        : (scaledDef as EnemyDef)
+    const enemyName = isBoss ? '世界BOSS·苍穹古龙王（全服共斗）' : finalDef?.name
     setBattle({
-      enemy: isBoss ? 'boss' : (scaledDef as EnemyDef),
-      enemyHp: isBoss ? state.worldBossHp : (scaledDef as EnemyDef).hp,
-      enemyMax: isBoss ? state.worldBossMax : (scaledDef as EnemyDef).hp,
+      enemy: isBoss ? 'boss' : finalDef,
+      enemyHp: isBoss ? state.worldBossHp : finalDef.hp,
+      enemyMax: isBoss ? state.worldBossMax : finalDef.hp,
       team, hpMap, activeIdx: 0, energy: 1,
       log: [
         `${team.length}只精灵小队遭遇了 ${enemyName}！`,
@@ -210,7 +224,11 @@ export default function BattlePanel({ game, active = true, onStatus }: {
       defending: false, over: false, bossTotalDmg: 0, participants: [team[0]], ppMap, snackMap, snackUsed: {},
       round: 1,
       mutant,
-      enemyShield: !isBoss && !!(scaledDef as EnemyDef).shield,
+      enemyShield: !isBoss && !!(finalDef as EnemyDef).shield,
+      enemyAtk: isBoss ? 125 : finalDef.atk,
+      ultIn: (isBoss ? 5 : (finalDef.ultEvery ?? 5)) - 1,
+      ultCharging: false,
+      phase: 0,
       charging: false,
       swiftDone: false,
       bleed: 0,
@@ -272,7 +290,31 @@ export default function BattlePanel({ game, active = true, onStatus }: {
     const eDef = b.enemy === 'boss' ? null : (b.enemy as EnemyDef)
     const enemyName = b.enemy === 'boss' ? '苍穹古龙王' : eDef!.name
     const enemyEl: Element = b.enemy === 'boss' ? 'light' : eDef!.element
-    const eatk = b.enemy === 'boss' ? Math.max(58, Math.round(cur.maxHp * 0.12)) : eDef!.atk
+
+    // 大招：上一回合已预告 → 本回合全体受击
+    if (b.ultCharging) {
+      const ult = eDef ? ULTIMATES[eDef.trait ?? 'swarm'] : { name: '龙息横扫', desc: '全场受击' }
+      const hitLines: string[] = []
+      const nextHp = { ...b.hpMap }
+      for (const id of b.team) {
+        const sp = state.sprites.find(x => x.id === id)
+        if (!sp || (nextHp[id] ?? 0) <= 0) continue
+        const mul = counterMul(enemyEl, sp.element)
+        let dmg = Math.max(1, Math.round(b.enemyAtk * 1.25 * mul - sp.def * 0.3))
+        if (id === cur.id && b.defending) { dmg = Math.round(dmg * 0.4); b.defending = false }
+        nextHp[id] = Math.max(0, (nextHp[id] ?? 0) - dmg)
+        hitLines.push(`「${sp.name}」-${dmg}`)
+      }
+      b.hpMap = nextHp
+      b = pushLog(b, `${enemyName} 释放【${ult.name}】！${hitLines.join(' · ')}`)
+      popFloater('全体受击', 'left', 'hurt')
+      fxAlly('hurt')
+      b.ultCharging = false
+      b.ultIn = (eDef?.ultEvery ?? 5) - 1
+      return b
+    }
+
+    const eatk = b.enemy === 'boss' ? Math.max(58, Math.round(cur.maxHp * 0.12)) : b.enemyAtk
     const emul = counterMul(enemyEl, cur.element)
     let edmg = Math.max(1, Math.round(eatk * emul - cur.def * 0.5))
     let extraTag = ''
@@ -291,6 +333,31 @@ export default function BattlePanel({ game, active = true, onStatus }: {
     }
     // 流血：命中后挂 3 回合
     if (eDef?.trait === 'swift' && b.bleed <= 0) { b.bleed = 3; b = pushLog(b, `「${cur.name}」被撕开伤口，开始流血（3 回合）`) }
+
+    // 大招倒计时（预告一回合，下回合全体受击）
+    if (eDef) {
+      if (b.ultIn <= 1) {
+        b.ultCharging = true
+        const ult = ULTIMATES[eDef.trait ?? 'swarm']
+        b = pushLog(b, `${enemyName} 开始引导【${ult.name}】——下回合全体受击，防御或换人准备！`)
+      } else {
+        b.ultIn -= 1
+      }
+    }
+
+    // 精英血线阶段：70% / 35% 两次强化
+    if (eDef?.shield) {
+      const frac = b.enemyHp / b.enemyMax
+      if (frac <= 0.35 && b.phase < 3) {
+        b.phase = 3
+        b.enemyAtk = Math.round(b.enemyAtk * 1.15)
+        b = pushLog(b, `${enemyName} 进入濒死狂暴：攻击再 +15%！`)
+      } else if (frac <= 0.7 && b.phase < 2) {
+        b.phase = 2
+        b.enemyAtk = Math.round(b.enemyAtk * 1.15)
+        b = pushLog(b, `${enemyName} 被激怒：攻击 +15%！`)
+      }
+    }
     return b
   }
 
@@ -701,6 +768,10 @@ export default function BattlePanel({ game, active = true, onStatus }: {
                 </span>
                 {battle.enemyShield && <span className="pill-soft text-[10px] text-sky-700">护盾</span>}
                 {battle.charging && <span className="pill-soft text-[10px] text-butter-deep">蓄力</span>}
+                {battle.phase === 2 && <span className="pill-soft text-[10px] text-butter-deep">狂暴 +15%</span>}
+                {battle.phase === 3 && <span className="pill-soft text-[10px] text-danger">濒死 +15%</span>}
+                {battle.ultCharging && !battle.over && <span className="pill-soft text-[10px] text-danger">大招已就绪</span>}
+                {!battle.ultCharging && !battle.over && battle.ultIn <= 2 && <span className="pill-soft text-[10px] text-butter-deep">大招 {battle.ultIn} 回合</span>}
                 {battle.bleed > 0 && <span className="pill-soft text-[10px] text-danger">我·流血 {battle.bleed}</span>}
               </div>
             )}

@@ -37,7 +37,7 @@ import cropGinsengUrl from '../assets/sticker/crop_ginseng.png'
 import beeUrl from '../assets/sticker/bee.png'
 import { ownerImage } from '../game/ownerArt'
 import type { OwnerLook } from '../game/data'
-import { ANIMALS, CROPS, ELEMENTS, FERTILIZERS, PLOT_LEVELS, PLOT_KINDS, PLOT_KIND_LIST, MAX_PLOTS, QUALITIES, SPECIES_MAP, cropVariants, farmExpForLevel, itemIcon, itemName, ownerLook, parseItem, plotExpandCost, qualityOf } from '../game/data'
+import { ANIMALS, CROPS, ELEMENTS, FERTILIZERS, dailyWeather, weatherFarmMul, PLOT_LEVELS, PLOT_KINDS, PLOT_KIND_LIST, MAX_PLOTS, QUALITIES, SPECIES_MAP, cropVariants, farmExpForLevel, itemIcon, itemName, ownerLook, parseItem, plotExpandCost, qualityOf } from '../game/data'
 import { SPRITE_IMAGES, ELEMENT_BLOBS, spriteImage } from '../game/spriteImages'
 import { beeBonus, isDry, plotProgress, workBonuses, type GameApi, type Plot } from '../game/useGame'
 import Icon, { type IconName } from '../ui/Icon'
@@ -1823,6 +1823,18 @@ export default function PixelWorld({ game }: { game: GameApi }) {
         <div className="flex flex-wrap items-center gap-1.5 text-micro text-inksoft">
           <span className="pill-soft num">土地 {state.plots.length}/24</span>
           {beeBonus(state) > 0 && <span className="pill-soft text-sage-deep">蜜蜂授粉 +15% 品质</span>}
+          {(() => {
+            const w = dailyWeather()
+            const mul = weatherFarmMul(w)
+            return (
+              <span className="pill-soft" title={w.desc}>
+                今日天候 · {w.name}
+                <span className={mul >= 1 ? ' text-sage-deep' : ' text-butter-deep'}>
+                  {' '}生长 ×{mul.toFixed(2)}
+                </span>
+              </span>
+            )
+          })()}
           {(wb.growMul > 1 || wb.qualAdd > 0 || wb.crystalAdd > 0) && (
             <span className="pill-soft text-sage-deep">
               工作加成

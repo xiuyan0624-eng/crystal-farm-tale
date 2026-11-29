@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ANIMALS, CROPS, CRYSTAL_Q, CROP_EXP, ELEMENTS, ELEMENT_LIST, EVOLVE_LEVEL, FERTILIZERS, JOBS,
   LIMITED_SPECIES, MAX_PLOTS, PLOT_LEVELS, QUALITIES, QUALITY_WEIGHTS, SPECIES_MAP,
-  babiesOf, bestJobFor, calcStats, expForLevel, farmExpForLevel, itemName, jobEff, parseItem,
+  babiesOf, bestJobFor, calcStats, dailyWeather, expForLevel, farmExpForLevel, itemName, jobEff, parseItem, weatherFarmMul,
   ENEMIES, EQUIPS, EQUIP_MAP, MATERIALS, equipLevelMul, enhanceCost, EQUIP_MAX_LEVEL, PLOT_KINDS, plotExpandCost, rollCrystalQuality, specialsOf, STAR_LEVEL, STAR_SHARD_COST, STAR_SCALE_COST, STAR_MUL, SUMMON_COST,
   type PlotKind,
   type BountyTag, type Element, type FeedStat, type JobId, type Rarity, type Sprite, type SpriteSpecies,
@@ -176,7 +176,7 @@ export function plotProgress(p: Plot, wb: WorkBonuses, now = Date.now()): number
   if (!crop) return 0
   const pestMul = p.pest ? 0.55 : 1
   const kindMul = PLOT_KINDS[p.kind ?? 'soil'].growMul
-  const s = PLOT_LEVELS[p.level].speedMul * wb.growMul * pestMul * kindMul
+  const s = PLOT_LEVELS[p.level].speedMul * wb.growMul * pestMul * kindMul * weatherFarmMul(dailyWeather())
   const growMs = crop.growTime * 1000
   const elapsed = now - p.plantedAt
   const half = (0.5 * growMs) / s
@@ -190,7 +190,7 @@ export function isDry(p: Plot, wb: WorkBonuses, now = Date.now()): boolean {
   if (!p.cropId || p.waterCount > 0) return false
   const crop = CROPS.find(c => c.id === p.cropId)
   if (!crop) return false
-  const half = (0.5 * crop.growTime * 1000) / (PLOT_LEVELS[p.level].speedMul * wb.growMul)
+  const half = (0.5 * crop.growTime * 1000) / (PLOT_LEVELS[p.level].speedMul * wb.growMul * weatherFarmMul(dailyWeather()))
   return now - p.plantedAt > half && plotProgress(p, wb, now) < 1
 }
 
