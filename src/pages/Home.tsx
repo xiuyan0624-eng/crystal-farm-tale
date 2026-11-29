@@ -1,6 +1,6 @@
 import { ownerImage } from '../game/ownerArt'
 import { useEffect, useState } from 'react'
-import { useGame } from '../game/useGame'
+import { plotProgress, useGame, workBonuses } from '../game/useGame'
 import FusionPanel from '../components/FusionPanel'
 import SpritePanel from '../components/SpritePanel'
 import BattlePanel, { type BattleStatus } from '../components/BattlePanel'
@@ -98,14 +98,14 @@ export default function Home() {
       <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="sticker-tile text-berry"><Icon name="farm" size={20} /></span>
+            <span className="sticker-tile shrink-0 text-berry"><Icon name="farm" size={18} /></span>
             <div className="min-w-0">
-              <h1 className="truncate text-section font-bold leading-tight text-ink">晶灵农场物语</h1>
+              <h1 className="truncate text-[17px] font-bold leading-tight text-ink sm:text-section">晶灵农场物语</h1>
               <p className="caption -mt-0.5 hidden sm:block">种田 · 孵化 · 养成 · 战斗</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+          <div className="-mx-1 flex max-w-full items-center gap-1 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 sm:gap-1.5">
             {battleStatus && tab !== 'battle' && (
               <button onClick={() => { setTab('battle'); sfx('click') }}
                 className="pill border-berry/40 bg-berry/5 hover:bg-berry/10"
@@ -165,7 +165,7 @@ export default function Home() {
         </div>
 
         {/* 页签：图标 + 文字，同一套胶囊 */}
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 pb-2 sm:px-5" role="tablist">
+        <nav className="mx-auto flex max-w-7xl flex-wrap gap-1 px-2 pb-2 sm:flex-nowrap sm:overflow-x-auto sm:px-5" role="tablist">
           {TABS.map(t => (
             <button key={t.id} role="tab" aria-selected={tab === t.id}
               onClick={() => { setTab(t.id); sfx('click') }}
@@ -177,7 +177,7 @@ export default function Home() {
         </nav>
       </header>
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-3 px-2 py-3 sm:px-5 sm:py-4 lg:grid-cols-[1fr_276px]">
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-3 px-2 pb-24 pt-3 sm:px-5 sm:py-4 sm:pb-4 lg:grid-cols-[1fr_276px]">
         <div className="min-w-0">
           {tab !== 'battle' && <Active game={game} />}
           {/* 战斗面板一直挂着：切去别的页签时战斗（自动模式）继续在后台跑 */}
@@ -191,6 +191,32 @@ export default function Home() {
             : <FarmSidebar game={game} onNavigate={t => { setTab(t); sfx('click') }} />}
         </aside>
       </main>
+
+      {/* 手机端常驻操作栏：种田三件套不用滚到下面去找 */}
+      {tab === 'world' && (() => {
+        const wb = workBonuses(state)
+        const now = Date.now()
+        const needWater = state.plots.filter(p => p.cropId && p.waterCount < 3).length
+        const ready = state.plots.filter(p => p.cropId && plotProgress(p, wb, now) >= 1).length
+        return (
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 backdrop-blur-sm sm:hidden">
+            <div className="flex items-center gap-2">
+              <button onClick={() => { game.waterAll(); sfx('water') }} disabled={!needWater}
+                className="btn-primary flex-1 justify-center py-2.5 text-[13px] disabled:opacity-40">
+                <Icon name="drop" size={15} />浇水 {needWater || ''}
+              </button>
+              <button onClick={() => { game.harvestAll(); sfx('harvest') }}
+                className="btn-secondary flex-1 justify-center py-2.5 text-[13px]">
+                <Icon name="basket" size={15} />收获{ready ? ` ${ready}` : ''}
+              </button>
+              <button onClick={() => { game.replantAll(); sfx('job') }}
+                className="btn-secondary flex-1 justify-center py-2.5 text-[13px]">
+                <Icon name="leaf" size={15} />补种
+              </button>
+            </div>
+          </div>
+        )
+      })()}
 
       <div className="mx-auto max-w-7xl px-2 pb-2 sm:px-5 lg:hidden">
         <details className="card px-3 py-2" open>

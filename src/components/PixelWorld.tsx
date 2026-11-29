@@ -520,6 +520,7 @@ function PlotUpgrade({ game, plot, plotIdx }: { game: GameApi; plot: Plot; plotI
 export default function PixelWorld({ game }: { game: GameApi }) {
   const { state, selectedSeed, setSelectedSeed } = game
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [zoom, setZoom] = useState(false)
   const [popup, setPopup] = useState<Popup | null>(null)
   const seedRef = useRef<string | null>(null)
   seedRef.current = selectedSeed
@@ -1591,7 +1592,17 @@ export default function PixelWorld({ game }: { game: GameApi }) {
 
   return (
     <div className="space-y-4">
-      <div className="card relative overflow-hidden p-0">
+      <div className="card overflow-hidden p-0">
+        <div className="flex items-center justify-between gap-2 border-b border-hair border-line px-3 py-1.5 sm:hidden">
+          <span className="text-micro text-inksoft">{zoom ? '拖动查看 · 点地块更准' : '整片农场一屏可见'}</span>
+          <button onClick={() => { setZoom(z => !z); sfx('click') }} className="btn-ghost btn-xs">
+            <Icon name={zoom ? 'minus' : 'plus'} size={13} />
+            {zoom ? '缩小' : '放大'}
+          </button>
+        </div>
+        {/* 手机竖屏：可放大到 640px 宽再左右拖动，地块才点得准 */}
+        <div className="overflow-x-auto">
+        <div className="relative" style={{ width: zoom ? 'max(100%, 640px)' : '100%' }}>
         <canvas ref={canvasRef} onClick={onClick} className="w-full block cursor-pointer" />
         {/* 动物操作弹窗 */}
         {popup?.kind === 'animal' && popupAnimal && popupDef && (
@@ -1711,6 +1722,8 @@ export default function PixelWorld({ game }: { game: GameApi }) {
             )}
           </div>
         )}
+        </div>
+        </div>
         <div className="flex flex-wrap justify-between gap-1 border-t border-line bg-paper2/80 px-3 py-1.5 text-micro text-inksoft">
           <span>点地块播种 / 管理 / 收获 · 点动物喂食 / 收产出 · 点空地让农夫走过去</span>
         </div>
